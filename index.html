@@ -395,7 +395,7 @@ function showLogin(err) {
   $app.innerHTML = `<div class="login card">
     <h2 style="margin:4px 0 2px">高校受験対策プリント</h2><div class="small">講師用 ／ 中3・県立高校入試対策</div>
     ${err ? '<div class="err">' + err + '</div>' : ''}
-    ${err && load('hk_code') ? '<button class="pri" id="retry" style="width:100%;margin-top:12px">もう一度入る</button><div class="small" style="margin-top:10px">前に入れた講師コードで入ります。うまくいかないときは、下に入れなおしてください。</div>' : ''}
+    ${err && load('hk_code') ? '<button class="pri" id="retry" style="width:100%;margin-top:12px">もう一度入る</button><div class="small" style="margin-top:10px">この端末に覚えている情報で入ります。うまくいかないときは、下に講師コードを入れなおしてください。</div>' : ''}
     <div style="margin:16px 0"><input id="code" type="text" placeholder="講師コード" style="width:100%" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
     <button class="pri" id="go" style="width:100%">入る</button>
     <div style="margin-top:14px"><button id="adm" class="small" style="border:none;background:none;color:var(--sub);text-decoration:underline">⚙ 管理者</button></div></div>`;
@@ -409,7 +409,7 @@ async function login(code) {
   loading();
   try {
     S.data = await run('startApp', code, true);
-    S.code = code; store('hk_code', code);
+    S.code = S.data.pass || code; store('hk_code', S.code);   // 端末には、講師コードでなく通行証を覚える
     S.grade = '中3';
     S.anGrade = S.grade;
     navBase(mainScreen('make'));
@@ -429,7 +429,7 @@ async function showAdmin(err) {
   if (saved) {
     loading();
     try { return adminForm(saved, await run('adminGet', saved)); }
-    catch (e) { store('hk_admin', null); err = errMsg(e); }   // 管理者コードが変わっていたら、入れ直してもらう
+    catch (e) { err = errMsg(e); if (/管理者コード/.test(err)) store('hk_admin', null); }   // 管理者コードが変わっていたら、入れ直してもらう
   }
   $app.innerHTML = `<div class="login card" style="text-align:left">
     <h2 style="margin:4px 0 2px;text-align:center">⚙ 管理者</h2><div class="small" style="text-align:center">講師コードなどを変えるときに使います</div>
@@ -470,7 +470,7 @@ function adminForm(ac, cur, msg, err) {
     try {
       const now = await run('adminSave', ac, v);
       // 自分の端末に保存してある講師コードも新しいものにする
-      if (v.teacherCode && S.code) { S.code = v.teacherCode; store('hk_code', v.teacherCode); }
+      if (v.teacherCode && S.code) { S.code = now.pass || v.teacherCode; store('hk_code', S.code); }
       if (v.adminCode) store('hk_admin', v.adminCode);
       if (v.school && S.data) S.data.school = now.school;
       adminForm(v.adminCode || ac, now, what + 'を変更しました。');
