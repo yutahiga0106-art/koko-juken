@@ -72,6 +72,7 @@
   .frac .fn, .frac .fd { display: block; padding: 0 2px; }
   .frac .fl { display: block; height: 0; border-top: 1.5px solid currentColor; margin: 2px 0; }
   .mixed { display: inline-flex; align-items: center; vertical-align: middle; margin: 0 2px; }
+  .small > .who { color: #1f2937; font-size: 13.5px; }
   .mixed .whole { font-size: 1.05em; margin-right: 1px; }
   .mixed .frac { margin-left: 0; font-size: .9em; }
   /* 分数で答える問題の解答らん：分子と分母を書くわく */
@@ -616,9 +617,9 @@ async function showUnit() {
       ${u.point ? `<div class="small">入試ポイント：${esc(u.point)}</div>` : ''}
       ${u.script ? `<div class="small"><a href="${esc(u.script)}" target="_blank" rel="noopener">講師用台本をひらく</a></div>` : ''}
       <div class="row" style="margin-top:8px"><button class="pri" id="projOpen" style="background:#0C447C;border-color:#0C447C">📽 授業で映す</button>
-        <span class="small">プロジェクターに、ポイント → 板書 → 問題を1問ずつ大きく映します。答えはボタンで出します</span></div>
+        <span class="small"><b class="who">ひと通り習って、入試の問題をどんどん解きたい生徒向け</b><br>プロジェクターに、ポイント → 板書 → 問題を1問ずつ大きく映します。答えはボタンで出します</span></div>
       ${STEPS[u.unit] ? `<div class="row" style="margin-top:8px"><button class="pri" id="projStep" style="background:#15803d;border-color:#15803d">📽 ステップで映す</button>
-        <span class="small">小さな解説（例題）→ 練習5問 → 答え を${STEPS[u.unit].length}ステップくり返し、最後にまざった問題でまとめます</span></div>` : ''}
+        <span class="small"><b class="who">苦手な生徒・忘れてしまった生徒・基本からやり直したい生徒向け</b><br>小さな解説（例題）→ 練習5問 → 答え を${STEPS[u.unit].length}ステップくり返し、最後にまざった問題でまとめます</span></div>` : ''}
       <div class="row" style="margin-top:8px"><button class="pri" id="prep">📖 全問の台本を表示</button>
         <span class="small">全部の問題の答え・指導のポイント・解説を、一覧で見られます。プリントは作りません</span></div></div>
     ${section('授業')}
