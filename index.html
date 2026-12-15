@@ -105,6 +105,7 @@
   .ansline { margin-top: 8px; text-align: right; font-size: 14px; }
   .ansline .box { display: inline-block; min-width: 130px; border-bottom: 1.5px solid var(--ink); margin: 0 6px; }
   .rui-pg { break-before: page; padding-top: 6px; }
+  .more-h2 { margin: 14px 0 6px; padding: 4px 8px; border-left: 5px solid #15803d; background: #f0fdf4; font-weight: bold; color: #15803d; break-after: avoid; }
   .rui-h { display: flex; align-items: baseline; gap: 10px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; margin-bottom: 8px; font-size: 15px; }
   .rui-h .rui-nm { margin-left: auto; } .rui-h .rui-nm span { display: inline-block; min-width: 130px; border-bottom: 1px solid var(--ink); }
   .rui-h .rui-sc span { display: inline-block; min-width: 40px; border-bottom: 1px solid var(--ink); }
@@ -407,7 +408,7 @@ function showLogin(err) {
 async function login(code) {
   loading();
   try {
-    S.data = await run('startApp', code);
+    S.data = await run('startApp', code, true);
     S.code = code; store('hk_code', code);
     S.grade = '中3';
     S.anGrade = S.grade;
@@ -419,7 +420,7 @@ async function login(code) {
     navBase(() => showLogin(m));
   }
 }
-async function refresh() { S.data = await run('startApp', S.code); }
+async function refresh() { S.data = await run('startApp', S.code, true); }
 
 // ---- 管理者：講師コード・管理者コード・教室名を変える（一度入れた管理者コードは、その端末に覚えておく） ----
 async function showAdmin(err) {
@@ -551,7 +552,7 @@ function showMake() {
   shell(`${gradeChips(S.grade, 'gc')}${examCard}${subjChips}${monthBtns}
     ${months.length ? '' : '<div class="card">この学年・教科の単元はありません。</div>'}
     ${cur ? `<div class="mhead">${S.grade}・${cur.m}月の指導内容${cur.m === now ? '<span class="small">（今月）</span>' : ''}</div>
-    <div class="small">週1回の授業の予定です。単元をえらぶと、授業プリントと宿題プリントを作れます。「問題なし」の単元は、「問題」シートに問題を足すと使えます。</div>
+    <div class="small">週1回の授業の予定です。単元をえらぶと、授業プリントを作れます（宿題は宿題アプリで出します）。「問題なし」の単元は、「問題」シートに問題を足すと使えます。</div>
     ${cur.subs.map(s => subjBlock(cur, s)).join('')}` : ''}`);
   document.querySelectorAll('#gc [data-g]').forEach(b => b.onclick = () => { S.grade = b.dataset.g; store('hk_grade', S.grade); showMake(); });
   document.querySelectorAll('#mc [data-m]').forEach(b => b.onclick = () => { S.month = Number(b.dataset.m); showMake(); });
@@ -590,8 +591,8 @@ function showMake() {
 // ---- 単元：授業プリントと宿題プリントを作る ----
 async function showUnit() {
   shell('<div class="loading">問題を読みこみ中…</div>');
-  // 問題と○×の採点記録を1回の問い合わせでまとめて読む
-  try { const d = await run('getUnit', S.code, S.grade, S.unit.unit); S.qs = d.questions; S.unitMarks = d.marks || {}; }
+  // 問題だけを読む（採点記録は読まない。プリント・点数のシートを読まないので速い）
+  try { S.qs = await run('getUnitQuestions', S.code, S.grade, S.unit.unit); }
   catch (e) { document.getElementById('main').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
   const u = S.unit;
   const section = kind => {
@@ -620,8 +621,8 @@ async function showUnit() {
         <span class="small">小さな解説（例題）→ 練習5問 → 答え を${STEPS[u.unit].length}ステップくり返し、最後にまざった問題でまとめます</span></div>` : ''}
       <div class="row" style="margin-top:8px"><button class="pri" id="prep">📖 全問の台本を表示</button>
         <span class="small">全部の問題の答え・指導のポイント・解説を、一覧で見られます。プリントは作りません</span></div></div>
-    <div class="card" id="gst"></div>
-    ${section('授業')}${section('宿題')}`;
+    ${section('授業')}
+    ${'<div class="card small">宿題は、宿題アプリの「🏫 高校受験対策」から出します（この単元の宿題用の問題が出せます）。</div>'}`;
   document.getElementById('back').onclick = goBack;
   document.getElementById('prep').onclick = () => showPrep();
   document.getElementById('projOpen').onclick = () => openProj();
@@ -680,9 +681,9 @@ async function showUnit() {
     try { const pr = await run('getPrint', S.code, id); navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); }); }
     catch (err) { alert(err.message || err); showUnit(); }
   });
-  inlineGrade(u, cards);
 }
 
+// ---- 【今は使っていない】単元の画面を速くするため、12/15 に呼び出しを外した。もどすときは showUnit で getUnit を呼び、gst のカードと inlineGrade(u, cards) を足す ----
 // ---- その場で○×：生徒をえらぶと、問題ごとに○△×が出る。押すとすぐ保存（合計と苦手な単元は自動） ----
 // 点数は「その単元の授業（宿題）の問題 全部」のプリントにまとめて記録する。押していない問題は記録しない
 function inlineGrade(u, cards) {
@@ -2556,7 +2557,7 @@ function projSlideHtml(s) {
     <div class="pj-board">${p.board.map(l => `<div>${fmt(l)}</div>`).join('')}</div></div>`;
   if (s.k === 'end') return `<div class="pj-big"><h1>今日のまとめ</h1>
     ${p.point ? `<div class="pt">${fmt(p.point)}</div>` : ''}
-    ${d.homework.length ? `<div class="pt" style="margin-top:.8em;color:#0C447C">宿題：宿題プリント（${d.homework.length}問）</div>` : ''}</div>`;
+    ${d.homework.length ? `<div class="pt" style="margin-top:.8em;color:#0C447C">宿題：宿題アプリで出します（${d.homework.length}問）</div>` : ''}</div>`;
   if (s.k === 'st') {
     // ステップの解説：ポイント → 例題。答えと解き方は「答えを見せる」で出す
     const st = s.st, show = PJ.show;
@@ -2782,7 +2783,10 @@ function sharedTexts(qs) {
 function paperStudent(d) {
   const texts = sharedTexts(d.questions);
   return head(d, d.print.kind === '授業' ? '' : d.print.kind, `<div>日付 <span></span></div><div>名前 <span></span></div><div>得点 <span style="min-width:70px"></span>／${d.total}点</div>`) +
-    d.questions.map((q, i) => {
+    d.questions.map((q, i) => studentQ(q, i, texts[i], true)).join('') + morePaper(d, false) + ruiPaper(d, false);
+}
+/** 生徒用プリントの1問（pts：配点を出すか） */
+function studentQ(q, i, text, pts) {
       let ans = '';
       if (q.type === 'choice') ans = `<div class="chs">${q.choices.map(c => `<div>${KANA[c.letter]}　${fmt(c.text)}</div>`).join('')}</div><div class="ansline">答え（<span class="box" style="min-width:60px"></span>）</div>`;
       else if (q.type === 'number') {
@@ -2794,8 +2798,15 @@ function paperStudent(d) {
           : `<div class="ansline">答え<span class="box"></span>${esc(q.unitLabel)}</div>`;
       }
       else ans = `<div class="wbox">${'<div></div>'.repeat(Math.max(2, q.lines || 5))}</div>`;
-      return `<div class="pq"><div class="body"><div class="tx"><span class="no">${circ(i + 1)}</span><span class="pts">（${q.points}点）</span> ${fmt(texts[i])}</div>${fig(q.figure)}</div>${ans}</div>`;
-    }).join('') + ruiPaper(d, false);
+      return `<div class="pq"><div class="body"><div class="tx"><span class="no">${circ(i + 1)}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''} ${fmt(text)}</div>${fig(q.figure)}</div>${ans}</div>`;
+}
+/** もっと練習（用途「練習」の問題）：授業の問題のあとに、続きの番号で出す。点数には入れない。key：解答 */
+function morePaper(d, key) {
+  const ms = d.print.kind === '授業' ? d.more || [] : [];
+  if (!ms.length) return '';
+  const n0 = d.questions.length, texts = sharedTexts(ms);
+  const h = '<div class="more-h2">★ もっと練習（早く終わった人は、ここも解こう）' + (key ? '' : '<span class="small">　点数には入れません</span>') + '</div>';
+  return h + ms.map((q, i) => key ? answerQ(q, n0 + i, false) : studentQ(q, n0 + i, texts[i], false)).join('');
 }
 /** 類題のページ（授業プリントだけ）。生徒用は解くらんつき、解答は答えの一覧 */
 function ruiPaper(d, key) {
@@ -2832,11 +2843,13 @@ function keyText(q) {
 }
 function paperAnswer(d) {
   // 生徒にわたしてもよい内容だけ（採点のめやす・まちがいやすい点は講師用に出す）
-  return head(d, '解答・解説') + d.questions.map((q, i) => {
+  return head(d, '解答・解説') + d.questions.map((q, i) => answerQ(q, i, true)).join('') + morePaper(d, true) + ruiPaper(d, true);
+}
+/** 解答の1問（pts：配点を出すか） */
+function answerQ(q, i, pts) {
     const why = q.type === 'choice' ? q.choices.filter(c => c.letter !== q.answer && q.reasons[c.letter]).map(c => `${KANA[c.letter]}を選んだ人：${esc(q.reasons[c.letter])}`).join('　／　') : '';
-    return `<div class="pq"><div><span class="no">${circ(i + 1)}</span>答え <span class="key">${fmt(keyText(q))}</span><span class="pts">（${q.points}点）</span></div>
+    return `<div class="pq"><div><span class="no">${circ(i + 1)}</span>答え <span class="key">${fmt(keyText(q))}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''}</div>
       <div class="exp">${expHtml(q.exp)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
-  }).join('') + ruiPaper(d, true);
 }
 /**
  * 台本は2段がまえ。1枚目「授業カード」（一言・準備・授業の流れ・紙に書いて見せること・つまずいたら）だけで授業ができるようにし、
@@ -2881,7 +2894,7 @@ function paperTeacher(d) {
     ${d.questions.map((q, i) => `<tr><td>${circ(i + 1)}<br><span class="small">${q.points}点</span></td><td>${esc(q.sub)}<br><span class="lv ${esc(q.level)}">${esc(q.level)}</span></td>
       <td>${q.type === 'write' ? expHtml(q.exp) : '<b>' + fmt(keyText(q)) + '</b>'}</td>
       <td>${q.rubric ? fmt(q.rubric) : ''}${q.rubric && q.caution ? '<br>' : ''}${q.caution ? '⚠ ' + fmt(q.caution) : ''}${!q.rubric && !q.caution ? '<span class="small">○か×（部分点なし）</span>' : ''}</td></tr>`).join('')}
-    </table><div class="small" style="margin-top:8px">合計 ${d.total}点。採点は、アプリの単元の画面で、問題ごとの○×ボタンを押すとできます。</div>`;
+    </table><div class="small" style="margin-top:8px">合計 ${d.total}点</div>`;
 }
 
 
@@ -2893,7 +2906,7 @@ async function showWeak() {
   try { a = await run('getAnalysis', S.code, S.anGrade); }
   catch (e) { document.getElementById('an').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
   const used = a.units.filter(u => u.n);
-  if (!used.length) { document.getElementById('an').innerHTML = '<div class="card">まだ点数が入っていません。単元の画面で、問題ごとの○×ボタンを押すと、ここに出ます。</div>'; return; }
+  if (!used.length) { document.getElementById('an').innerHTML = '<div class="card">点数の記録はありません。</div>'; return; }
   const low = used.filter(u => u.avg < a.weakRate).sort((x, y) => x.avg - y.avg);
   document.getElementById('an').innerHTML = `
     ${low.length ? `<div class="card" style="border-color:#fed7aa;background:var(--warnbg)"><b>復習したい単元</b>（クラスの平均が${Math.round(a.weakRate * 100)}%未満）<br>${low.map(u => esc(u.unit) + '（' + pct(u.avg) + '）').join('、')}</div>` : ''}
