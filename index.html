@@ -302,6 +302,15 @@
   #proj .pj-big .pt { font-size: 1.2em; }
   #proj .pj-board { margin: 0 auto; border: 5px solid #374151; border-radius: 10px; background: #f8faf8; padding: .6em 1em; max-width: 92%; }
   #proj .pj-board div { padding: .1em 0; }
+  #proj .pj-lis { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; margin: .4em 0; padding: .35em .5em; background: #eff6ff; border: 3px solid #60a5fa; border-radius: 14px; }
+  #proj .pj-lis button { font-size: .7em; padding: .25em .7em; border-radius: 10px; font-weight: bold; }
+  #proj .pj-lis .go { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  #proj .pj-lis .st { font-size: .7em; font-weight: bold; color: #1d4ed8; }
+  #proj .pj-lis .st.ng { color: #b91c1c; }
+  #proj .pj-scr { margin: .4em 0; padding: .3em .6em; background: #f8fafc; border-left: 8px solid #60a5fa; border-radius: 8px; }
+  #proj .pj-scr .ln { display: block; width: 100%; text-align: left; background: none; border: none; font-size: .85em; padding: .1em .2em; color: inherit; cursor: pointer; }
+  #proj .pj-scr .ln.on { background: #fef08a; border-radius: 8px; }
+  #proj .pj-scr .ln b { color: #1d4ed8; margin-right: .4em; }
   #proj .pj-foot { display: flex; align-items: center; gap: 10px; padding: 8px 2vw; border-top: 1px solid #e5e7eb; background: #f8fafc; }
   #proj .pj-foot button { font-size: clamp(15px, 1.3vw, 22px); padding: 8px 18px; }
   #proj .pj-foot .pj-show { background: #dc2626; border-color: #dc2626; color: #fff; font-weight: bold; }
@@ -2603,11 +2612,95 @@ function projSlideHtml(s) {
   if (show) {
     const steps = q.type === 'write' && !e.model && e.steps.length === 1 ? [] : e.steps;
     const exp = (q.easy || []).length ? '<div class="ez"><span class="lb">やさしい解説</span><ul>' + q.easy.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ul></div>' : steps.length ? (steps.length > 1 ? '<ol>' + steps.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ol>' : '<div>' + fmt(steps[0]) + '</div>') : '';
-    if (exp) ans = `<div class="pj-ans">${exp}</div>`;
+    if (exp && !PJ.scr) ans = `<div class="pj-ans">${exp}</div>`;   // 英文を見せている間は、字を大きくするため解説をかくす
   }
   return `${lead ? `<div class="pj-lead">${fmt(lead)}</div>` : ''}<div class="pj-main"><div><span class="pj-qno">${circ(s.no)}</span><span class="pj-lv">${esc(q.level)}</span></div>
-    <div>${fmt(body)}</div>${fig(q.figure)}${chs}${abox}${hbox}${ans}</div>`;
+    <div>${fmt(body)}</div>${lisHtml(q)}${fig(q.figure)}${chs}${abox}${hbox}${ans}</div>`;
 }
+// ---- 聞き取り：問題の解説の「（読み上げる英文）…｜」を、ブラウザの読み上げ機能で流す（費用なし・声は端末に入っているものを使う） ----
+const LIS_N = 0.78, LIS_S = 0.6, LIS_1 = 0.7;   // 読み上げの速さ（1 が機械のふつう）：ふつう／ゆっくり／英文を1文だけ聞くとき
+const LIS = { id: 0, on: false, line: -1, msg: '', ng: false, voices: [] };
+/** 読み上げる英文を、1文ずつの行にする。who：A・B＝対話の人、Q＝質問、空＝ふつうの文 */
+function lisOf(q) {
+  const m = /（読み上げる英文）([^｜]*)/.exec(String((q && q.exp) || '')); if (!m) return null;
+  const out = []; let who = '';
+  m[1].split(/(A：|B：|質問：)/).forEach(p => {
+    if (p === 'A：' || p === 'B：') { who = p[0]; return; }
+    if (p === '質問：') { who = 'Q'; return; }
+    const s = p.replace(/\b(Mr|Ms|Mrs|Dr)\./g, '$1\u0001').replace(/P\.E\./g, 'P\u0001E\u0001');   // 略語の点で文を切らない
+    (s.match(/[^.?!]+[.?!]*/g) || []).forEach(x => { x = x.replace(/\u0001/g, '.').trim(); if (x) out.push({ who: who, t: x }); });
+  });
+  return out.length ? out : null;
+}
+function lisLoad() { try { LIS.voices = window.speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); } catch (e) { LIS.voices = []; } }
+if (window.speechSynthesis) { lisLoad(); try { speechSynthesis.addEventListener('voiceschanged', lisLoad); } catch (e) { speechSynthesis.onvoiceschanged = lisLoad; } }
+/** 女の人・男の人の声を1つずつえらぶ。自然な声（Natural など）とアメリカ英語を先に使う */
+function lisPair() {
+  const sc = v => (/natural|neural|enhanced|premium/i.test(v.name) ? 4 : 0) + (/^en[-_]US/i.test(v.lang) ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
+  const vs = LIS.voices.slice().sort((a, b) => sc(b) - sc(a));
+  const isF = v => /female|zira|jenny|aria|samantha|ava|emma|michelle|ana\b|karen|susan|hazel|allison|google us/i.test(v.name);
+  const isM = v => !isF(v) && /\bmale|david|mark|guy|andrew|brian|christopher|eric|roger|steffan|alex|daniel|fred|george|aaron|tom\b/i.test(v.name);
+  const f = vs.find(isF) || vs.find(v => !isM(v)) || vs[0], m = vs.find(isM) || vs.find(v => v !== f) || f;
+  return { f: f, m: m };
+}
+function lisSay(x, rate, id) {
+  return new Promise(ok => {
+    const p = lisPair(), u = new SpeechSynthesisUtterance(x.t.replace(/’/g, "'").replace(/P\.E\./g, 'P E')), v = x.who === 'B' ? p.m : p.f;
+    u.voice = v; u.lang = v.lang; u.rate = rate;
+    if (p.f === p.m) u.pitch = x.who === 'B' ? 0.7 : 1.15;   // 声が1つしかない端末では、高さで2人を分ける
+    let done = false; const end = r => { if (done) return; done = true; clearTimeout(w); ok(r); };
+    const w = setTimeout(() => end('time'), 8000 + x.t.length * 250 / rate);   // 「終わった」の知らせが来ない端末でも先へ進む
+    u.onend = () => end('end'); u.onerror = e => end(e.error || 'error');
+    LIS.u = u;   // 途中で消えないように持っておく
+    if (LIS.id === id) speechSynthesis.speak(u); else end('stop');
+  });
+}
+const lisWait = ms => new Promise(r => setTimeout(r, ms));
+function lisStop(msg, ng) { LIS.id++; LIS.on = false; LIS.line = -1; LIS.msg = msg || ''; LIS.ng = !!ng; try { speechSynthesis.cancel(); } catch (e) {} lisShow(); }
+/** 流す：times 回（間は5秒）。only があれば、その1文だけ */
+async function lisPlay(q, times, rate, only) {
+  lisStop();
+  const all = lisOf(q); if (!all) return;
+  if (!window.speechSynthesis) return lisStop('このブラウザでは音声が出せません。Chrome か Edge で開いてください', true);
+  const id = LIS.id; LIS.on = true; LIS.msg = '準備しています…'; lisShow();
+  for (let i = 0; i < 15 && !LIS.voices.length; i++) { lisLoad(); await lisWait(200); }
+  if (LIS.id !== id) return;
+  if (!LIS.voices.length) return lisStop('この端末に英語の声が入っていません。先生が読み上げてください', true);
+  for (let n = 1; n <= times; n++) {
+    for (let i = 0; i < all.length; i++) {
+      if (only != null && i !== only) continue;
+      LIS.line = i; LIS.msg = '♪ ' + (times > 1 ? n + '回目' : rate < LIS_N ? 'ゆっくり' : '流しています'); lisShow();
+      const r = await lisSay(all[i], rate, id);
+      if (LIS.id !== id) return;
+      if (r !== 'end') return lisStop('音声を流せませんでした。もう一度押してください', true);
+      const nx = all[i + 1]; await lisWait(only != null || !nx ? 0 : nx.who === 'Q' && all[i].who !== 'Q' ? 1500 : 350);
+      if (LIS.id !== id) return;
+    }
+    if (n < times) { LIS.line = -1; LIS.msg = 'このあと、もう一度流します'; lisShow(); await lisWait(5000); if (LIS.id !== id) return; }
+  }
+  lisStop('終わりました');
+}
+function lisHtml(q) {
+  const ls = lisOf(q); if (!ls) return '';
+  const nm = { A: 'A', B: 'B', Q: '質問' };
+  return `<div class="pj-lis"><button class="go" data-lis="2">🔊 2回流す</button><button data-lis="1">1回だけ</button><button data-lis="s">🐢 ゆっくり</button><button data-lis="x">⏹ 止める</button>${PJ.show ? `<button data-lis="t">${PJ.scr ? '📄 英文をかくす' : '📄 英文を見せる'}</button>` : ''}<span class="st"></span></div>`
+    + (PJ.show && PJ.scr ? `<div class="pj-scr">${ls.map((x, i) => `<button class="ln" data-ln="${i}" title="押すと、この文だけ流れます">${x.who && (!i || ls[i - 1].who !== x.who) ? '<b>' + nm[x.who] + '</b>' : ''}${esc(x.t)}</button>`).join('')}</div>` : '');
+}
+function lisShow() {
+  const st = document.querySelector('#proj .pj-lis .st'); if (st) { st.textContent = LIS.msg; st.className = 'st' + (LIS.ng ? ' ng' : ''); }
+  document.querySelectorAll('#proj .pj-scr .ln').forEach(b => b.classList.toggle('on', LIS.on && Number(b.dataset.ln) === LIS.line));
+}
+function lisBind(q) {
+  document.querySelectorAll('#proj [data-lis]').forEach(b => b.onclick = () => {
+    const k = b.dataset.lis;
+    if (k === 'x') lisStop(); else if (k === 't') { PJ.scr = !PJ.scr; projRender(); }
+    else lisPlay(q, k === '2' ? 2 : 1, k === 's' ? LIS_S : LIS_N);
+  });
+  document.querySelectorAll('#proj [data-ln]').forEach(b => b.onclick = () => lisPlay(q, 1, LIS_1, Number(b.dataset.ln)));
+  lisShow();
+}
+window.addEventListener('popstate', () => lisStop());
+window.addEventListener('pagehide', () => lisStop());
 function projRender() {
   const s = PJ.slides[PJ.cur], d = PJ.d, nq = d.questions.length;
   const isQ = s.k === 'q', isR = s.k === 'rui', isS = s.k === 'st', isP = s.k === 'sp', isT = isQ || isR || isS || isP;
@@ -2618,7 +2711,7 @@ function projRender() {
       <button id="pjts" title="スタート／ストップ（T キー）">${PJ.tm.run ? '⏸' : '▶'}</button><button id="pjtm" title="30秒へらす">−30秒</button><button id="pjtp" title="30秒ふやす">＋30秒</button><button id="pjtr" title="はじめの時間にもどす">↺</button></span>` : '';
   $app.innerHTML = `<div id="proj"><div class="pj-head"><span class="pj-u">${esc(d.print.unit)}</span><span class="pj-no">${isS ? 'ステップ' + circ(s.i + 1) + '　解説' : isP ? 'ステップ' + circ(s.i + 1) + '　練習' : s.k === 'mix' ? 'まとめの問題' : isR ? circ(s.no) + ' の類題' : isQ ? '問題 ' + s.no + ' ／ ' + nq : s.k === 'title' ? 'はじめに' : s.k === 'board' ? '板書' : 'まとめ'}</span>${tm}</div>
     <div class="pj-body">${projSlideHtml(s)}</div>
-    <div class="pj-foot"><button id="pjx">✕ 終わる</button><button id="pjfs">⛶ 全画面</button><span class="pj-hint">← → で前後　H でヒント　スペースで答え</span><span class="sp"></span>
+    <div class="pj-foot"><button id="pjx">✕ 終わる</button><button id="pjfs">⛶ 全画面</button><span class="pj-hint">← → で前後　H でヒント　スペースで答え${isQ && lisOf(s.q) ? '　L で音声' : ''}</span><span class="sp"></span>
       <button id="pjp"${PJ.cur ? '' : ' disabled'}>‹ 前</button>
       ${isQ && !PJ.show && projHints(s.q).length ? `<button id="pjh" class="pj-hb">${projHintLabel(s.q)}</button>` : ''}
       ${isQ || isS ? `<button id="pja" class="pj-show${PJ.show ? ' on' : ''}">${PJ.show ? '答えをかくす' : '答えを見せる'}</button>` : ''}
@@ -2637,6 +2730,7 @@ function projRender() {
   document.getElementById('pjn').onclick = () => projGo(1);
   const hb = document.getElementById('pjh'); if (hb) hb.onclick = projHintStep;
   const a = document.getElementById('pja'); if (a) a.onclick = projAnsStep;
+  if (isQ) lisBind(s.q);
   const mb = document.getElementById('pjm'); if (mb) mb.onclick = () => { PJ.tm.left += (s.items.length - s.n) * 60; s.n = s.items.length; projRender(); };
   if (isT) {
     document.getElementById('pjts').onclick = projTimeToggle;
@@ -2689,7 +2783,7 @@ setInterval(() => {
 function projGo(n) {
   const c = PJ.cur + n;
   if (c < 0 || c >= PJ.slides.length) return;
-  PJ.cur = c; PJ.show = false; PJ.hint = 0; projRender();
+  lisStop(); PJ.cur = c; PJ.show = false; PJ.hint = 0; PJ.scr = false; projRender();
 }
 /** ヒント：問題の「ヒント」の列（なければ講師が最初に聞くこと）。ボタンを押すたびに1つずつ出し、全部出たら次の1回でかくす */
 function projHints(q) { return (q.hint || []).length ? q.hint : q.ask ? [q.ask] : []; }
@@ -2724,6 +2818,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || e.key === 'Backspace') { e.preventDefault(); projGo(-1); }
   else if (e.key === 'h' || e.key === 'H') { e.preventDefault(); projHintStep(); }
   else if (e.key === 't' || e.key === 'T') { e.preventDefault(); projTimeToggle(); }
+  else if (e.key === 'l' || e.key === 'L') { const q = PJ.slides[PJ.cur].q; if (PJ.slides[PJ.cur].k === 'q' && lisOf(q)) { e.preventDefault(); if (LIS.on) lisStop(); else lisPlay(q, 2, LIS_N); } }
   else if (e.key === ' ' || e.key === 'a' || e.key === 'ArrowDown') { e.preventDefault(); projAnsStep(); }
 });
 window.addEventListener('resize', () => { if (document.getElementById('proj')) projFit(); });
