@@ -106,6 +106,24 @@
   .ansline { margin-top: 8px; text-align: right; font-size: 14px; }
   .ansline .box { display: inline-block; min-width: 130px; border-bottom: 1.5px solid var(--ink); margin: 0 6px; }
   .rui-pg { break-before: page; padding-top: 6px; }
+  /* 印刷の量をへらす：左右2列につめる（長い文章・資料のある問題は、横いっぱいのまま） */
+  .prn-opt { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; margin: 10px auto 0; max-width: 794px; }
+  .prn-opt label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .prn-opt input { width: 18px; height: 18px; }
+  .paper.tight { font-size: 13px; line-height: 1.5; }
+  .paper.tight .qs { columns: 2; column-gap: 26px; }
+  .paper.tight .qs > .wide, .paper.tight .qs > .more-h2 { column-span: all; }
+  .paper.tight .pq { padding: 5px 0 6px; }
+  .paper.tight .pq .fig { flex-basis: 150px; } .paper.tight .pq .fig svg { width: 150px; }
+  .paper.tight .pq .fig.wide { flex-basis: 100%; } .paper.tight .pq .fig.wide svg { width: 320px; }
+  .paper.tight .chs { margin: 3px 0 0 4px; } .paper.tight .chs > div { margin: 0; }
+  .paper.tight .ansline { margin-top: 4px; font-size: 13px; } .paper.tight .ansline .box { min-width: 100px; }
+  .paper.tight .exp { font-size: 12px; padding: 4px 8px; margin-top: 3px; } .paper.tight .why { font-size: 11px; }
+  .paper.tight .more-h2 { margin: 8px 0 4px; padding: 2px 8px; }
+  .paper.tight .rui-pg { break-before: auto; margin-top: 12px; }
+  .paper.tight .rui-h { font-size: 13px; padding-bottom: 3px; margin-bottom: 3px; break-after: avoid; }
+  .paper.tight .rgrid > div { font-size: 14px; min-height: 84px; padding: 4px 0; }
+  .paper.tight .step-pg .rgrid > div { min-height: 0; }
   .more-h2 { margin: 14px 0 6px; padding: 4px 8px; border-left: 5px solid #15803d; background: #f0fdf4; font-weight: bold; color: #15803d; break-after: avoid; }
   .rui-h { display: flex; align-items: baseline; gap: 10px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; margin-bottom: 8px; font-size: 15px; }
   .rui-h .rui-nm { margin-left: auto; } .rui-h .rui-nm span { display: inline-block; min-width: 130px; border-bottom: 1px solid var(--ink); }
@@ -252,6 +270,7 @@
   #proj .pj-main { flex: 1; min-width: 0; overflow: hidden; line-height: 1.6; }
   #proj .pj-lead { flex: 0 0 42%; overflow: auto; border: 3px solid #cbd5e1; border-radius: 12px; padding: 1.4vh 1.4vw; line-height: 1.7; background: #f8fafc; }
   #proj .pj-qno { display: inline-block; color: #0C447C; font-weight: bold; margin-right: .3em; }
+  #proj .pj-lv.more { border-color: #15803d; color: #15803d; font-weight: bold; }
   #proj .pj-lv { display: inline-block; font-size: .5em; vertical-align: middle; border: 2px solid #94a3b8; color: #475569; border-radius: 99px; padding: 0 .6em; margin-left: .4em; }
   #proj .pj-chs { display: grid; grid-template-columns: 1fr 1fr; gap: .4em 1.4em; margin-top: .6em; }
   #proj .pj-chs.long { grid-template-columns: 1fr; }
@@ -2554,6 +2573,8 @@ async function openProj(step) {
   }
   // 類題が作れる問題は、その問題のすぐ後ろに「類題10問」のスライドを入れる
   else d.questions.forEach((q, i) => { slides.push({ k: 'q', q: q, no: i + 1 }); const it = ruiSet(q); if (it) slides.push({ k: 'rui', q: q, no: i + 1, items: it }); });
+  // もっと練習（用途「練習」）：授業の問題のあとに、続きの番号で映す。番号は授業プリントの「★ もっと練習」と同じ。ステップ授業では映さない
+  if (!sts.length) (d.more || []).forEach((q, i) => slides.push({ k: 'q', q: q, no: d.questions.length + i + 1, more: true }));
   slides.push({ k: 'end' });
   PJ = { d: d, slides: slides, cur: 0, show: false };
   navTo(projRender);
@@ -2614,7 +2635,7 @@ function projSlideHtml(s) {
     const exp = (q.easy || []).length ? '<div class="ez"><span class="lb">やさしい解説</span><ul>' + q.easy.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ul></div>' : steps.length ? (steps.length > 1 ? '<ol>' + steps.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ol>' : '<div>' + fmt(steps[0]) + '</div>') : '';
     if (exp && !PJ.scr) ans = `<div class="pj-ans">${exp}</div>`;   // 英文を見せている間は、字を大きくするため解説をかくす
   }
-  return `${lead ? `<div class="pj-lead">${fmt(lead)}</div>` : ''}<div class="pj-main"><div><span class="pj-qno">${circ(s.no)}</span><span class="pj-lv">${esc(q.level)}</span></div>
+  return `${lead ? `<div class="pj-lead">${fmt(lead)}</div>` : ''}<div class="pj-main"><div><span class="pj-qno">${circ(s.no)}</span><span class="pj-lv">${esc(q.level)}</span>${s.more ? '<span class="pj-lv more">★ もっと練習</span>' : ''}</div>
     <div>${fmt(body)}</div>${lisHtml(q)}${fig(q.figure)}${chs}${abox}${hbox}${ans}</div>`;
 }
 // ---- 聞き取り：問題の解説の「（読み上げる英文）…｜」を、ブラウザの読み上げ機能で流す（費用なし・声は端末に入っているものを使う） ----
@@ -2702,7 +2723,7 @@ function lisBind(q) {
 window.addEventListener('popstate', () => lisStop());
 window.addEventListener('pagehide', () => lisStop());
 function projRender() {
-  const s = PJ.slides[PJ.cur], d = PJ.d, nq = d.questions.length;
+  const s = PJ.slides[PJ.cur], d = PJ.d, nq = PJ.slides.filter(x => x.k === 'q').length;
   const isQ = s.k === 'q', isR = s.k === 'rui', isS = s.k === 'st', isP = s.k === 'sp', isT = isQ || isR || isS || isP;
   // 1問ごとのタイマー：問題が変わったら、レベルに合わせた時間から始めなおす。答えを見せたら止める（類題は10問まとめての時間）
   if (isT && (!PJ.tm || PJ.tm.cur !== PJ.cur)) PJ.tm = { cur: PJ.cur, left: projTimeFor(s), run: false };
@@ -2769,7 +2790,7 @@ function projTimeShow() {
   const b = document.getElementById('pjts'); if (b) b.textContent = PJ.tm.run ? '⏸' : '▶';
 }
 function projTimeToggle() {
-  if (!PJ || !PJ.tm || !/^(q|rui)$/.test(PJ.slides[PJ.cur].k)) return;
+  if (!PJ || !PJ.tm || !/^(q|rui|st|sp)$/.test(PJ.slides[PJ.cur].k)) return;
   if (!PJ.tm.run && PJ.tm.left <= 0) PJ.tm.left = projTimeFor(PJ.slides[PJ.cur]);   // 時間切れのあとに押したら、もう一度はじめから
   PJ.tm.run = !PJ.tm.run; projTimeShow();
 }
@@ -2857,11 +2878,24 @@ function showPrint() {
   $app.innerHTML = `<div class="toolbar"><div class="wrap"><button id="back">‹ 戻る</button>
     ${m('student', '生徒用プリント')}${m('answer', '解答・解説')}${m('teacher', '講師用（採点のめやす）')}
     <button class="pri" id="pr" style="margin-left:auto">🖨 印刷する</button></div></div>
-    <div class="wrap"><div class="paper">${S.mode === 'student' ? paperStudent(d) : S.mode === 'answer' ? paperAnswer(d) : paperTeacher(d)}</div></div>`;
+    <div class="wrap">${prnBar(d)}<div class="paper${prnOn('tight') && prnUse(d) ? ' tight' : ''}">${S.mode === 'student' ? paperStudent(d) : S.mode === 'answer' ? paperAnswer(d) : paperTeacher(d)}</div></div>`;
   document.getElementById('back').onclick = goBack;
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.mode = b.dataset.m; showPrint(); window.scrollTo(0, 0); });
   document.getElementById('pr').onclick = doPrint;
+  document.querySelectorAll('[data-prn]').forEach(b => b.onchange = () => { PRN[b.dataset.prn] = b.checked; store('hk_prn', JSON.stringify(PRN)); showPrint(); });
 }
+// ---- 印刷の量：入れるもの（もっと練習・ステップ練習や類題）と、左右2列にするかをえらぶ。えらんだ内容は端末に覚える ----
+const PRN = Object.assign({ more: true, step: false, tight: true }, (() => { try { return JSON.parse(load('hk_prn') || '{}'); } catch (e) { return {}; } })());
+const prnOn = k => !!PRN[k];
+const prnUse = d => S.mode !== 'teacher' && d.print.kind === '授業' && !(d.questions || []).some(q => q.interview);
+function prnBar(d) {
+  if (!prnUse(d)) return '';
+  const st = STEPS[d.print.unit], has = st || d.questions.some(q => ruiSet(q));
+  const c = (k, l) => `<label><input type="checkbox" data-prn="${k}"${PRN[k] ? ' checked' : ''}>${l}</label>`;
+  return `<div class="prn-opt noprint"><b>印刷するもの</b><span>授業の問題（${d.questions.length}問）</span>
+    ${(d.more || []).length ? c('more', '★ もっと練習（' + d.more.length + '問）') : ''}${has ? c('step', st ? 'ステップ練習（「ステップで映す」のとき）' : '類題') : ''}${c('tight', '紙をへらす（左右2列）')}</div>`;
+}
+const longQ = q => String(q.text || '').length > 160;   // 長い文章・資料のある問題は、2列にしない
 function head(d, tag, fields) {
   const p = d.print;
   return `<div class="ph"><div>${tag ? `<span class="tag">${tag}</span> ` : ''}<span class="meta">${esc(d.school)}・高校受験対策　${esc(p.grade)}・${esc(p.unit)}　${esc(p.id)}</span>
@@ -2879,7 +2913,7 @@ function sharedTexts(qs) {
 function paperStudent(d) {
   const texts = sharedTexts(d.questions);
   return head(d, d.print.kind === '授業' ? '' : d.print.kind, `<div>日付 <span></span></div><div>名前 <span></span></div><div>得点 <span style="min-width:70px"></span>／${d.total}点</div>`) +
-    d.questions.map((q, i) => studentQ(q, i, texts[i], true)).join('') + morePaper(d, false) + ruiPaper(d, false);
+    '<div class="qs">' + d.questions.map((q, i) => studentQ(q, i, texts[i], true)).join('') + morePaper(d, false) + '</div>' + ruiPaper(d, false);
 }
 /** 生徒用プリントの1問（pts：配点を出すか） */
 function studentQ(q, i, text, pts) {
@@ -2894,19 +2928,19 @@ function studentQ(q, i, text, pts) {
           : `<div class="ansline">答え<span class="box"></span>${esc(q.unitLabel)}</div>`;
       }
       else ans = `<div class="wbox">${'<div></div>'.repeat(Math.max(2, q.lines || 5))}</div>`;
-      return `<div class="pq"><div class="body"><div class="tx"><span class="no">${circ(i + 1)}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''} ${fmt(text)}</div>${fig(q.figure)}</div>${ans}</div>`;
+      return `<div class="pq${longQ({ text: text }) ? ' wide' : ''}"><div class="body"><div class="tx"><span class="no">${circ(i + 1)}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''} ${fmt(text)}</div>${fig(q.figure)}</div>${ans}</div>`;
 }
 /** もっと練習（用途「練習」の問題）：授業の問題のあとに、続きの番号で出す。点数には入れない。key：解答 */
 function morePaper(d, key) {
   const ms = d.print.kind === '授業' ? d.more || [] : [];
-  if (!ms.length) return '';
+  if (!ms.length || !prnOn('more')) return '';
   const n0 = d.questions.length, texts = sharedTexts(ms);
   const h = '<div class="more-h2">★ もっと練習（早く終わった人は、ここも解こう）' + (key ? '' : '<span class="small">　点数には入れません</span>') + '</div>';
   return h + ms.map((q, i) => key ? answerQ(q, n0 + i, false) : studentQ(q, n0 + i, texts[i], false)).join('');
 }
 /** 類題のページ（授業プリントだけ）。生徒用は解くらんつき、解答は答えの一覧 */
 function ruiPaper(d, key) {
-  if (d.print.kind !== '授業') return '';
+  if (d.print.kind !== '授業' || !prnOn('step')) return '';
   if (STEPS[d.print.unit]) return stepPaper(d, key);
   const rs = d.questions.map((q, i) => ({ i: i, it: ruiSet(q) })).filter(x => x.it);
   if (!rs.length) return '';
@@ -2939,7 +2973,7 @@ function keyText(q) {
 }
 function paperAnswer(d) {
   // 生徒にわたしてもよい内容だけ（採点のめやす・まちがいやすい点は講師用に出す）
-  return head(d, '解答・解説') + d.questions.map((q, i) => answerQ(q, i, true)).join('') + morePaper(d, true) + ruiPaper(d, true);
+  return head(d, '解答・解説') + '<div class="qs">' + d.questions.map((q, i) => answerQ(q, i, true)).join('') + morePaper(d, true) + '</div>' + ruiPaper(d, true);
 }
 /** 解答の1問（pts：配点を出すか） */
 function answerQ(q, i, pts) {
