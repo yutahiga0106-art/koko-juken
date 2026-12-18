@@ -189,6 +189,10 @@
   .qp-point li, .qp-exp li { margin: 3px 0; }
   .qp-hint { font-size: 12.5px; color: var(--sub); text-align: center; margin-top: 10px; }
   .exp ol { margin: 2px 0; padding-left: 1.3em; }
+  .ja { display: flex; align-items: baseline; gap: 6px; margin: 3px 0; color: #1e3a5f; }
+  .ja .lb { flex: none; background: #1e40af; color: #fff; font-size: .8em; font-weight: bold; border-radius: 5px; padding: 0 .5em; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .prn-opt .ja-b { padding: 4px 12px; } .ja-b.on { color: #1e40af; border-color: #1e40af; font-weight: bold; }
+  #proj .ja { margin-top: .4em; gap: .4em; font-size: .85em; line-height: 1.5; }
   /* 詳しい台本（教科が苦手な講師向け） */
   .gd-btn { width: 100%; margin-top: 12px; padding: 10px; font-weight: bold; color: var(--accent); border: 2px solid var(--accent); background: #fff; }
   .gd { margin-top: 10px; border: 2px solid var(--accent); border-radius: 10px; padding: 10px 12px; }
@@ -955,15 +959,23 @@ function inlineGrade(u, cards) {
 
 // ---- 台本：問題の番号をえらぶと、その問題の答え・指導のポイント・解説が出る（プリントは作らない） ----
 /** 解説は「｜」で区切ると①②③…の手順になる。「答えの例：」で始まる部分は、説明問題の答えの例として別に出す */
-function expParts(exp) {
+function expParts(exp, noJa) {
   const parts = String(exp || '').split('｜').map(s => s.trim()).filter(Boolean);
-  const isM = s => /^(答えの例|（模範解答[^）]*）)/.test(s);   // 「（模範解答・賛成）」「（模範解答・反対）」のように2つあるときは、両方出す
-  const model = parts.filter(isM).map(s => s.replace(/^答えの例[：:]?\s*/, '').replace(/^（模範解答(?:・([^）]*))?[^）]*）\s*/, (m, k) => k ? '【' + k + '】' : '')).join('\n');
-  return { model: model, steps: parts.filter(s => !isM(s)) };
+  const hasJ = /（和訳）/.test(exp || '');
+  const isM = s => /^(答えの例|（模範解答[^）]*）)/.test(s) || (hasJ && /^（別解）/.test(s));   // 「（模範解答・賛成）」「（模範解答・反対）」のように2つあるときは、両方出す
+  const model = parts.filter(isM).map(s => s.replace(/^答えの例[：:]?\s*/, '').replace(/^（別解）\s*/, '【別解】').replace(/^（模範解答(?:・([^）]*))?[^）]*）\s*/, (m, k) => k ? '【' + k + '】' : '')).join('\n');
+  const isJ = s => /^（和訳）/.test(s), ja = noJa ? '' : parts.filter(isJ).map(s => s.replace(/^（和訳）/, '')).join('\n');   // 英語の答えの和訳
+  return { model: model, ja: ja, steps: parts.filter(s => !isM(s) && !isJ(s) && !(ja && /^「[^」]+」$/.test(s))) };   // 和訳があるときは、訳だけの行（「…」）を二重に出さない
 }
-function expHtml(exp) {
-  const e = expParts(exp);
-  return (e.model ? '<div>' + fmt(e.model) + '</div>' : '') +
+/** 1問の解説。選択肢の問題は、「和訳」のボタンが「なし」なら和訳を出さない（書く問題にはいつも出す） */
+const expOf = q => expParts(q.exp, q.type === 'choice' && !PRN.ja);
+const jaHas = q => q.type === 'choice' && /（和訳）/.test(q.exp || '');
+function jaFlip() { PRN.ja = !PRN.ja; store('hk_prn', JSON.stringify(PRN)); }
+const jaBtn = id => `<button id="${id}" class="ja-b${PRN.ja ? ' on' : ''}" title="選択肢の問題の答えに、和訳を出すかどうか">和訳：${PRN.ja ? 'あり' : 'なし'}</button>`;
+const jaHtml = e => e.ja ? `<div class="ja"><span class="lb">和訳</span><span>${fmt(e.ja)}</span></div>` : '';
+function expHtml(q) {
+  const e = expOf(q);
+  return (e.model ? '<div>' + fmt(e.model) + '</div>' : '') + jaHtml(e) +
     (e.steps.length > 1 ? '<ol>' + e.steps.map(s => '<li>' + fmt(s) + '</li>').join('') + '</ol>' : e.steps.map(fmt).join(''));
 }
 /** 指導のポイント：「最初に聞く」＋ポイント。まだ書いていない問題は、まちがいやすい点と誤答理由を出す */
@@ -981,10 +993,10 @@ function prepQHtml(q) {
 /** 台本のうち、答え・答えの例・指導のポイント・解説（単元の画面で〇×の下に開くときは、問題文はもう見えているのでこれだけ出す） */
 function prepBodyHtml(q) {
   const ok = q.type === 'write' ? '' : `<div class="qp-ans"><span class="lb">答え</span><span class="ok">${fmt(keyText(q))}</span></div>`;
-  const e = expParts(q.exp), tips = tipsOf(q);
+  const e = expOf(q), tips = tipsOf(q);
   const model = q.type === 'write' ? `<div class="qp-model"><span class="lb">答えの例</span><span class="ok">${fmt(e.model || (e.steps.length === 1 ? e.steps[0] : ''))}</span>${q.rubric ? `<div class="small" style="margin-top:4px">採点のめやす：${fmt(q.rubric)}</div>` : ''}</div>` : '';
   const steps = q.type === 'write' && !e.model && e.steps.length === 1 ? [] : e.steps;
-  return `${ok}${model}
+  return `${ok}${model}${jaHtml(e)}
     ${q.ask || tips.length ? `<div class="qp-point"><h4>指導のポイント</h4><ul>${q.ask ? `<li><b>最初に聞く：</b>${fmt(q.ask)}</li>` : ''}${tips.map(t => '<li>' + fmt(t) + '</li>').join('')}</ul></div>` : ''}
     ${steps.length ? `<div class="qp-exp"><h4>解説</h4>${steps.length > 1 ? '<ol>' + steps.map(s => '<li>' + fmt(s) + '</li>').join('') + '</ol>' : fmt(steps[0])}</div>` : ''}`;
 }
@@ -2657,7 +2669,7 @@ function projSlideHtml(s) {
   const hs = projHints(q);
   const hbox = !show && PJ.hint ? '<div class="pj-hbox">' + hs.slice(0, PJ.hint).map((h, i) => '<div><b>💡 ヒント' + (hs.length > 1 ? circ(i + 1) : '') + '</b>' + fmt(h) + '</div>').join('') + '</div>' : '';
   // 答えのらん：ふだんは空の□。「答えを見せる」で、同じ場所に赤字の答えが出る
-  const e = expParts(q.exp);
+  const e = expOf(q);
   const key = q.type === 'write' ? (e.model || (e.steps.length === 1 ? e.steps[0] : '')) : keyText(q);
   const abox = `<div class="pj-abox"><span class="lb">${q.type === 'write' ? '答えの例' : '答え'}</span><span class="bx${show ? ' on' : ''}${q.type === 'write' ? ' wide' : ''}">${show ? fmt(key) : ''}</span></div>`;
   let ans = '';
@@ -2667,7 +2679,7 @@ function projSlideHtml(s) {
     if (exp && !PJ.scr) ans = `<div class="pj-ans">${exp}</div>`;   // 英文を見せている間は、字を大きくするため解説をかくす
   }
   return `${lead ? `<div class="pj-lead">${fmt(lead)}</div>` : ''}<div class="pj-main"><div><span class="pj-qno">${circ(s.no)}</span><span class="pj-lv">${esc(q.level)}</span>${s.more ? '<span class="pj-lv more">★ もっと練習</span>' : ''}</div>
-    <div>${fmt(body)}</div>${lisHtml(q)}${fig(q.figure)}${chs}${abox}${hbox}${ans}</div>`;
+    <div>${fmt(body)}</div>${lisHtml(q)}${fig(q.figure)}${chs}${abox}${show ? jaHtml(e) : ''}${hbox}${ans}</div>`;
 }
 // ---- 聞き取り：問題の解説の「（読み上げる英文）…｜」を、ブラウザの読み上げ機能で流す（費用なし・声は端末に入っているものを使う） ----
 const LIS_N = 0.78, LIS_S = 0.6, LIS_1 = 0.7;   // 読み上げの速さ（1 が機械のふつう）：ふつう／ゆっくり／英文を1文だけ聞くとき
@@ -2766,6 +2778,7 @@ function projRender() {
     <div class="pj-foot"><button id="pjx">✕ 終わる</button><button id="pjfs">⛶ 全画面</button><span class="pj-hint">← → で前後　H でヒント　スペースで答え${isQ && lisOf(s.q) ? '　L で音声' : ''}</span><span class="sp"></span>
       <button id="pjp"${PJ.cur ? '' : ' disabled'}>‹ 前</button>
       ${isQ && !PJ.show && projHints(s.q).length ? `<button id="pjh" class="pj-hb">${projHintLabel(s.q)}</button>` : ''}
+      ${isQ && jaHas(s.q) ? jaBtn('pjja') : ''}
       ${isQ || isS ? `<button id="pja" class="pj-show${PJ.show ? ' on' : ''}">${PJ.show ? '答えをかくす' : '答えを見せる'}</button>` : ''}
       ${isP && s.n < s.items.length ? `<button id="pjm" class="pj-hb" title="早く終わった人・もっと練習したいとき">＋${s.items.length - s.n}問</button>` : ''}
       ${isP ? `<button id="pja" class="pj-show${PJ.show >= s.n ? ' on' : ''}">${PJ.show >= s.n ? '答えをかくす' : '答えを1つ出す（' + ((PJ.show || 0) + 1) + '／' + s.n + '）'}</button>` : ''}
@@ -2782,6 +2795,7 @@ function projRender() {
   document.getElementById('pjn').onclick = () => projGo(1);
   const hb = document.getElementById('pjh'); if (hb) hb.onclick = projHintStep;
   const a = document.getElementById('pja'); if (a) a.onclick = projAnsStep;
+  const jb = document.getElementById('pjja'); if (jb) jb.onclick = () => { jaFlip(); projRender(); };
   if (isQ) lisBind(s.q);
   const mb = document.getElementById('pjm'); if (mb) mb.onclick = () => { PJ.tm.left += (s.items.length - s.n) * 60; s.n = s.items.length; projRender(); };
   if (isT) {
@@ -2917,14 +2931,15 @@ function showPrint() {
   $app.innerHTML = `<div class="toolbar"><div class="wrap"><button id="back">‹ 戻る</button>
     ${m('student', '生徒用プリント')}${m('answer', '解答・解説')}${m('teacher', '講師用（採点のめやす）')}
     <button class="pri" id="pr" style="margin-left:auto">🖨 印刷する</button></div></div>
-    <div class="wrap">${prnBar(d)}<div class="paper${prnOn('tight') && prnUse(d) ? ' tight' : ''}">${S.mode === 'student' ? paperStudent(d) : S.mode === 'answer' ? paperAnswer(d) : paperTeacher(d)}</div></div>`;
+    <div class="wrap">${prnBar(d)}${S.mode !== 'student' && d.questions.concat(d.more || []).some(jaHas) ? `<div class="prn-opt noprint"><b>選択肢の問題</b>${jaBtn('prja')}<span class="small">押すと、答えの和訳を出す・出さないが変わります</span></div>` : ''}<div class="paper${prnOn('tight') && prnUse(d) ? ' tight' : ''}">${S.mode === 'student' ? paperStudent(d) : S.mode === 'answer' ? paperAnswer(d) : paperTeacher(d)}</div></div>`;
   document.getElementById('back').onclick = goBack;
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.mode = b.dataset.m; showPrint(); window.scrollTo(0, 0); });
   document.getElementById('pr').onclick = doPrint;
+  const jb = document.getElementById('prja'); if (jb) jb.onclick = () => { const y = window.scrollY; jaFlip(); showPrint(); window.scrollTo(0, y); };
   document.querySelectorAll('[data-prn]').forEach(b => b.onchange = () => { PRN[b.dataset.prn] = b.checked; store('hk_prn', JSON.stringify(PRN)); showPrint(); });
 }
 // ---- 印刷の量：入れるもの（もっと練習・ステップ練習や類題）と、左右2列にするかをえらぶ。えらんだ内容は端末に覚える ----
-const PRN = Object.assign({ more: true, step: false, tight: true }, (() => { try { return JSON.parse(load('hk_prn') || '{}'); } catch (e) { return {}; } })());
+const PRN = Object.assign({ more: true, step: false, tight: true, ja: true }, (() => { try { return JSON.parse(load('hk_prn') || '{}'); } catch (e) { return {}; } })());
 const prnOn = k => !!PRN[k];
 const prnUse = d => S.mode !== 'teacher' && d.print.kind === '授業' && !(d.questions || []).some(q => q.interview);
 function prnBar(d) {
@@ -3018,7 +3033,7 @@ function paperAnswer(d) {
 function answerQ(q, i, pts) {
     const why = q.type === 'choice' ? q.choices.filter(c => c.letter !== q.answer && q.reasons[c.letter]).map(c => `${KANA[c.letter]}を選んだ人：${esc(q.reasons[c.letter])}`).join('　／　') : '';
     return `<div class="pq"><div><span class="no">${circ(i + 1)}</span>答え <span class="key">${fmt(keyText(q))}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''}</div>
-      <div class="exp">${expHtml(q.exp)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
+      <div class="exp">${expHtml(q)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
 }
 /**
  * 台本は2段がまえ。1枚目「授業カード」（一言・準備・授業の流れ・紙に書いて見せること・つまずいたら）だけで授業ができるようにし、
@@ -3061,7 +3076,7 @@ function paperTeacher(d) {
     `<h3 class="${d.plan ? 'newpage' : ''}" style="font-size:15px;margin:14px 0 4px">答えと採点のめやす</h3>` +
     `<table class="tt"><tr><th>番号</th><th>小単元・レベル</th><th>答え</th><th>採点のめやす／まちがいやすい点</th></tr>
     ${d.questions.map((q, i) => `<tr><td>${circ(i + 1)}<br><span class="small">${q.points}点</span></td><td>${esc(q.sub)}<br><span class="lv ${esc(q.level)}">${esc(q.level)}</span></td>
-      <td>${q.type === 'write' ? expHtml(q.exp) : '<b>' + fmt(keyText(q)) + '</b>'}</td>
+      <td>${q.type === 'write' ? expHtml(q) : '<b>' + fmt(keyText(q)) + '</b>' + jaHtml(expOf(q))}</td>
       <td>${q.rubric ? fmt(q.rubric) : ''}${q.rubric && q.caution ? '<br>' : ''}${q.caution ? '⚠ ' + fmt(q.caution) : ''}${!q.rubric && !q.caution ? '<span class="small">○か×（部分点なし）</span>' : ''}</td></tr>`).join('')}
     </table><div class="small" style="margin-top:8px">合計 ${d.total}点</div>`;
 }
