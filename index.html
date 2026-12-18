@@ -337,6 +337,20 @@
   #proj .pj-foot .sp { flex: 1; }
   #proj .pj-foot .pj-hint { font-size: 13px; color: #6b7280; }
   #proj .frac .fl { border-top-width: 3px; }
+  @media (max-width: 700px) {
+    #proj .pj-head { flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; font-size: 14px; }
+    #proj .pj-tm { margin-left: 0; }
+    #proj .pj-body { display: block; overflow-y: auto; padding: 12px; }
+    #proj .pj-lead { max-height: 45vh; margin-bottom: 12px; padding: 10px; font-size: 15px; }
+    #proj .pj-main { overflow: visible; }
+    #proj .pj-chs { grid-template-columns: 1fr; }
+    #proj .fig svg { max-width: 100%; }
+    #proj .pj-rui .rl { grid-template-columns: 1fr; }
+    #proj .pj-rui .rt { white-space: normal; }
+    #proj .pj-foot { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+    #proj .pj-foot button { padding: 8px 10px; }
+    #proj .pj-foot .pj-hint, #proj .pj-foot #pjfs { display: none; }
+  }
   @media print { #proj { display: none !important; } }
 </style>
 </head>
@@ -403,7 +417,8 @@ function rc(r) { return r == null ? '' : r < 0.4 ? 'r0' : r < 0.6 ? 'r1' : r < 0
 function errMsg(e) { return esc((e && e.message) || e || 'エラーが起きました'); }
 function store(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
 function load(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
-function loading(t) { $app.innerHTML = '<div class="loading">' + esc(t || '読みこみ中…') + '</div>'; }
+/** 読みこみ中の表示。返す要素が画面から消えていたら（isConnected が false）、もう別の画面に移ったので、あとから来た返事は使わない */
+function loading(t) { $app.innerHTML = '<div class="loading">' + esc(t || '読みこみ中…') + '</div>'; return $app.firstElementChild; }
 
 // ---- 画面の行き来：画面を開くたびに履歴に積み、「‹ 戻る」やスマホ・タブレットのバックキーで1つ前の画面に戻る ----
 const NAV = [null];   // NAV[k]：k番目の画面をもう一度出す関数
@@ -591,39 +606,45 @@ function showMake() {
     if (!u || !u.total) return;
     if (!(u.from && u.from.length)) { S.lastPlan = null; navTo(mainScreen('make', u)); return; }
     // 総まとめ：前の単元の問題から自動で作る
-    loading('まとめプリントを作っています…');
+    const ld = loading('まとめプリントを作っています…');
     try {
       const pr = await run('createReviewPrint', S.code, S.grade, u.unit);
       refresh().catch(() => {});
+      if (!ld.isConnected) return;
       navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); });
-    } catch (e) { showMake(); alert(e.message || e); }
+    } catch (e) { if (!ld.isConnected) return; showMake(); alert(e.message || e); }
   });
   document.querySelectorAll('[data-iv-open]').forEach(b => b.onclick = () => navTo(showInterview));
   document.querySelectorAll('[data-ex]').forEach(b => b.onclick = async () => {
-    loading('模試を作っています…');
+    const ld = loading('模試を作っています…');
     try {
       const pr = await run('createExamPrint', S.code, b.dataset.ex, Number(b.dataset.rd));
       refresh().catch(() => {});
+      if (!ld.isConnected) return;
       navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); });
-    } catch (e) { showMake(); alert(e.message || e); }
+    } catch (e) { if (!ld.isConnected) return; showMake(); alert(e.message || e); }
   });
   document.querySelectorAll('.unit[data-test]').forEach(d => d.onclick = async () => {
-    loading('確認テストを作っています…');
+    const ld = loading('確認テストを作っています…');
     try {
       const pr = await run('createTestPrint', S.code, S.grade, d.dataset.subj, Number(d.dataset.test));
       refresh().catch(() => {});
+      if (!ld.isConnected) return;
       navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); });
-    } catch (e) { showMake(); alert(e.message || e); }
+    } catch (e) { if (!ld.isConnected) return; showMake(); alert(e.message || e); }
   });
 }
 
 // ---- 単元：授業プリントと宿題プリントを作る ----
 async function showUnit() {
   shell('<div class="loading">問題を読みこみ中…</div>');
+  const u = S.unit, ld = document.querySelector('#main .loading');
   // 問題だけを読む（採点記録は読まない。プリント・点数のシートを読まないので速い）
-  try { S.qs = await run('getUnitQuestions', S.code, S.grade, S.unit.unit); }
-  catch (e) { document.getElementById('main').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
-  const u = S.unit;
+  let qs;
+  try { qs = await run('getUnitQuestions', S.code, S.grade, u.unit); }
+  catch (e) { if (ld.isConnected) document.getElementById('main').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
+  if (!ld.isConnected) return;   // 待っている間に、戻る・別の単元をえらんだとき
+  S.qs = qs;
   const section = kind => {
     const qs = S.qs.filter(q => q.use === kind);
     return `<div class="card" data-kind="${kind}">
@@ -705,10 +726,10 @@ async function showUnit() {
   };
   cards.forEach(card => card.querySelector('[data-make]').onclick = async e => {
     const id = await printFor(card, e.target, '作っています…');
-    if (!id) return;
-    loading('プリントを読みこみ中…');
-    try { const pr = await run('getPrint', S.code, id); navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); }); }
-    catch (err) { alert(err.message || err); showUnit(); }
+    if (!id || !card.isConnected) return;
+    const ld = loading('プリントを読みこみ中…');
+    try { const pr = await run('getPrint', S.code, id); if (!ld.isConnected) return; navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); }); }
+    catch (err) { if (!ld.isConnected) return; alert(err.message || err); showUnit(); }
   });
 }
 
@@ -928,9 +949,9 @@ function inlineGrade(u, cards) {
 /** 解説は「｜」で区切ると①②③…の手順になる。「答えの例：」で始まる部分は、説明問題の答えの例として別に出す */
 function expParts(exp) {
   const parts = String(exp || '').split('｜').map(s => s.trim()).filter(Boolean);
-  let model = '';
-  if (parts.length && /^(答えの例|（模範解答）)/.test(parts[0])) model = parts.shift().replace(/^(答えの例[：:]?|（模範解答）)\s*/, '');
-  return { model: model, steps: parts };
+  const isM = s => /^(答えの例|（模範解答[^）]*）)/.test(s);   // 「（模範解答・賛成）」「（模範解答・反対）」のように2つあるときは、両方出す
+  const model = parts.filter(isM).map(s => s.replace(/^答えの例[：:]?\s*/, '').replace(/^（模範解答(?:・([^）]*))?[^）]*）\s*/, (m, k) => k ? '【' + k + '】' : '')).join('\n');
+  return { model: model, steps: parts.filter(s => !isM(s)) };
 }
 function expHtml(exp) {
   const e = expParts(exp);
@@ -977,10 +998,11 @@ function guideHtml(lines) {
 let P = null;   // 台本の画面の状態 { d, list:[{q, kind, no}], cur }（cur は1問の画面を出しているときだけ0以上）
 /** 台本を読みこむ。openId をわたすとその問題の画面を開き、戻ると単元の問題一覧にもどる。わたさないと全部の問題の一覧を開く */
 async function showPrep(openId) {
-  loading('台本を読みこみ中…');
+  const ld = loading('台本を読みこみ中…');
   let d;
   try { d = await run('getPrep', S.code, S.grade, S.unit.unit); }
-  catch (e) { showUnit(); alert(e.message || e); return; }
+  catch (e) { if (!ld.isConnected) return; showUnit(); alert(e.message || e); return; }
+  if (!ld.isConnected) return;   // 待っている間に戻ったとき
   // 番号は印刷するプリントと同じ：授業①〜、宿題①〜
   const list = d.questions.map((q, i) => ({ q: q, kind: '授業', no: i + 1 })).concat(d.homework.map((q, i) => ({ q: q, kind: '宿題', no: i + 1 })));
   const p = { d: d, list: list, cur: -1 };
@@ -2557,10 +2579,11 @@ function stepSet(unit, i) {
   return (ruiMemo[key] = out);
 }
 async function openProj(step) {
-  loading('映す画面を用意しています…');
+  const ld = loading('映す画面を用意しています…');
   let d;
   try { d = await run('getPrep', S.code, S.grade, S.unit.unit); }
-  catch (e) { showUnit(); alert(e.message || e); return; }
+  catch (e) { if (!ld.isConnected) return; showUnit(); alert(e.message || e); return; }
+  if (!ld.isConnected) return;   // 待っている間に戻ったとき
   const p = d.plan || {};
   const slides = [{ k: 'title' }];
   const sts = step ? STEPS[d.print.unit] || [] : [];
@@ -2823,7 +2846,10 @@ function projFit() {
   const body = document.querySelector('#proj .pj-body'); if (!body) return;
   const main = body.querySelector('.pj-main') || body, lead = body.querySelector('.pj-lead');
   let fs = Math.max(20, Math.min(60, Math.round(window.innerHeight / 13)));
-  for (; fs > 16; fs -= 2) {
+  const phone = window.innerWidth <= 700;   // スマホ：上下にならべ、字は小さくしすぎないでスクロールで見せる
+  main.style.overflowY = phone ? '' : 'hidden';
+  if (phone) body.style.fontSize = (fs = 17) + 'px';
+  else for (; fs > 16; fs -= 2) {
     body.style.fontSize = fs + 'px';
     if (main.scrollHeight <= main.clientHeight + 2 && main.scrollWidth <= main.clientWidth + 2) break;
   }
@@ -2831,7 +2857,12 @@ function projFit() {
   const figs = main.querySelectorAll('.fig svg');
   for (let fh = 36; figs.length && fh >= 16 && main.scrollHeight > main.clientHeight + 2; fh -= 2) figs.forEach(g => { g.style.maxHeight = fh + 'vh'; g.style.minWidth = '0'; });
   // 左の資料（長い文章・表）は別に合わせる。入りきらないほど長いときは、いちばん小さい字にしてスクロールで見せる
-  if (lead) for (let ls = Math.round(fs * 0.8); ls >= 15; ls -= 1) { lead.style.fontSize = ls + 'px'; if (lead.scrollHeight <= lead.clientHeight + 2) break; }
+  if (lead && !phone) for (let ls = Math.round(fs * 0.8); ls >= 15; ls -= 1) { lead.style.fontSize = ls + 'px'; if (lead.scrollHeight <= lead.clientHeight + 2) break; }
+  // それでも入りきらないときは、下が切れて読めなくならないように、スクロールできるようにする。答え・ヒントを出したときは、そこまで動かす
+  const box = phone ? body : main, over = box.scrollHeight - box.clientHeight;
+  if (!phone && over > 2) main.style.overflowY = 'auto';
+  const to = over > 2 && PJ && (PJ.show ? main.querySelector('.ri.cur, .pj-abox') : PJ.hint ? main.querySelector('.pj-hbox') : null);
+  if (to) box.scrollTop = to.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12;
 }
 document.addEventListener('keydown', e => {
   if (!document.getElementById('proj') || !PJ) return;
@@ -3032,9 +3063,10 @@ function paperTeacher(d) {
 async function showWeak() {
   shell(`${gradeChips(S.anGrade, 'ac')}<div id="an"><div class="loading">集計しています…</div></div>`);
   document.querySelectorAll('#ac [data-g]').forEach(b => b.onclick = () => { S.anGrade = b.dataset.g; showWeak(); });
-  let a;
+  let a; const ld = document.querySelector('#an .loading');
   try { a = await run('getAnalysis', S.code, S.anGrade); }
-  catch (e) { document.getElementById('an').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
+  catch (e) { if (ld.isConnected) document.getElementById('an').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
+  if (!ld.isConnected) return;
   const used = a.units.filter(u => u.n);
   if (!used.length) { document.getElementById('an').innerHTML = '<div class="card">点数の記録はありません。</div>'; return; }
   const low = used.filter(u => u.avg < a.weakRate).sort((x, y) => x.avg - y.avg);
