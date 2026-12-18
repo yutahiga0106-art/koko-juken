@@ -544,6 +544,8 @@ function gradeChips(cur, id) {
 
 // ---- プリントを作る：学年 → 月 → 週（単元） ----
 const SUBJECTS = ['数学', '英語', '国語', '理科', '社会'];
+const LIS_TAB = 'リスニング';   // 教科ではなく、英語の「聞き取り」の単元だけを月に関係なくならべるボタン
+const isLis = u => u.subject === '英語' && /^聞き取り/.test(u.unit);
 /** 「1」「2〜3」「1,2」→ [1] / [2,3] / [1,2] */
 function weeksOf(w) {
   const s = String(w || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
@@ -551,10 +553,13 @@ function weeksOf(w) {
   if (m) { const a = []; for (let i = +m[1]; i <= +m[2]; i++) a.push(i); return a; }
   return (s.match(/\d/g) || []).map(Number);
 }
+/** 週の表示：数字なら「第2週」、ことば（「冬期講習」など）ならそのまま */
+function weekText(w) { w = String(w || ''); return !w ? '' : weeksOf(w).length ? '第' + w + '週' : w; }
 function thisWeek() { return Math.min(4, Math.ceil(new Date().getDate() / 7)); }
 function showMake() {
   S.subj = S.subj || load('hk_subj') || '数学';
-  const list = (S.data.curriculum[S.grade] || []).filter(u => S.subj === '全部' || u.subject === S.subj);
+  const list = (S.data.curriculum[S.grade] || []).filter(u => S.subj === '全部' || (S.subj === LIS_TAB ? isLis(u) : u.subject === S.subj));
+  const lisTab = S.subj === LIS_TAB;
   // 月ごと → 教科ごと → 週ごとにまとめる（教材の範囲・復習は教科ごとに1回だけ出す）
   const months = [];
   list.forEach(u => {
@@ -571,7 +576,7 @@ function showMake() {
     ${u.hasPlan ? '<div class="pt"><span class="tp" style="background:#ecfdf5;color:#047857">台本あり</span></div>' : ''}
     ${u.from && u.from.length ? `<div class="pt">まとめる単元：${esc(u.from.join('、'))}</div>` : ''}</div>
     <div class="cnt">${u.from && u.from.length ? (u.total ? `自動で12問えらんで作る ›` : '問題なし') : u.total ? '問題 ' + u.total + '問 ›' : '問題なし'}</div></div>`;
-  const weekLabel = (ws, isNow) => `<div class="wk ${isNow ? 'now' : ''}">${ws.length ? '第' + (ws.length > 1 ? ws[0] + '〜' + ws[ws.length - 1] : ws[0]) + '週' : '週の指定なし'}${isNow ? '（今週）' : ''}</div>`;
+  const weekLabel = (ws, isNow, k) => `<div class="wk ${isNow ? 'now' : ''}">${ws.length ? '第' + (ws.length > 1 ? ws[0] + '〜' + ws[ws.length - 1] : ws[0]) + '週' : esc(weekText(k) || '週の指定なし')}${isNow ? '（今週）' : ''}</div>`;
   const subjBlock = (m, s) => {
     const groups = [];
     s.units.forEach(u => { const k = String(u.week || ''); let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k: k, ws: weeksOf(k), units: [] }); g.units.push(u); });
@@ -579,23 +584,26 @@ function showMake() {
     const hasTest = m.m !== 3 && !s.units.some(u => weeksOf(u.week).includes(4));  // 3月は入試の週なので、月末の確認テストは出さない
     const canTest = s.units.some(u => u.total);
     return `${S.subj === '全部' ? `<div class="small" style="margin:2px 0 0 4px"><span class="tp">${esc(s.subject)}</span></div>` : ''}
-      ${groups.map(g => weekLabel(g.ws, m.m === now && g.ws.includes(wk)) + g.units.map(unitCard).join('')).join('')}
+      ${groups.map(g => weekLabel(g.ws, m.m === now && g.ws.includes(wk), g.k) + g.units.map(unitCard).join('')).join('')}
       ${hasTest ? weekLabel([4], m.m === now && wk === 4) + `<div class="unit test ${canTest ? '' : 'empty'}" ${canTest ? `data-test="${m.m}"` : ''} data-subj="${esc(s.subject)}"><div><div class="nm">${m.m}月の確認テスト</div>
         <div class="pt">この月の単元の問題から、自動で12問えらんで作ります（挑戦レベルはのぞく）</div></div><div class="cnt">${canTest ? '作る ›' : '問題なし'}</div></div>` : ''}
       ${s.review ? `<div class="small" style="margin:0 0 4px 4px">復習：${esc(s.review)}</div>` : ''}`;
   };
-  const subjChips = `<div class="chips" id="sc">${SUBJECTS.concat('全部').map(s => `<button data-s="${s}" class="${s === S.subj ? 'on' : ''}">${s}</button>`).join('')}</div>`;
+  const subjChips = `<div class="chips" id="sc">${['数学', '英語', LIS_TAB, '国語', '理科', '社会', '全部'].map(s => `<button data-s="${s}" class="${s === S.subj ? 'on' : ''}">${s === LIS_TAB ? '🔊 ' : ''}${s}</button>`).join('')}</div>`;
   // 月はボタンでえらび、えらんだ月の指導内容だけを出す（はじめは今月）
-  if (!months.some(m => m.m === S.month)) S.month = months.some(m => m.m === now) ? now : (months[0] || {}).m;
+  if (!lisTab && !months.some(m => m.m === S.month)) S.month = months.some(m => m.m === now) ? now : (months[0] || {}).m;
   const cur = months.find(m => m.m === S.month);
   const monthBtns = `<div class="mgrid" id="mc">${months.map(m => `<button data-m="${m.m}" class="${m.m === S.month ? 'on' : ''} ${m.m === now ? 'now' : ''}">${m.m}月</button>`).join('')}</div>`;
   // 本番（県立高校の一般選抜）と同じ形の模試（各教科50分・60点）と、面接の練習カード
   const exams = S.data.exams || [];
   const examCard = S.grade === '中3' ? `<div class="card exam"><b>本番形式の模試</b>　<span class="small">県立高校の学力検査と同じ形（各教科50分・60点）${exams.length ? '' : '。模試は問題がそろってから出ます'}</span>
     <div class="exam-btns">${exams.map(e => `<button data-ex="${esc(e.exam)}" data-rd="${e.round}"><b>${esc(e.exam)}　${esc(e.label)}</b><span class="small">${esc(e.note)}</span></button>`).join('')}<button data-iv-open><b>面接の練習カード</b><span class="small">よく聞かれる質問と答え方・マナー</span></button></div></div>` : '';
-  shell(`${gradeChips(S.grade, 'gc')}${examCard}${subjChips}${monthBtns}
+  shell(`${gradeChips(S.grade, 'gc')}${examCard}${subjChips}${lisTab ? '' : monthBtns}
+    ${lisTab ? `<div class="mhead">リスニングだけの授業（1回80分）</div>
+    <div class="small">12月から2月末まで、いつでも使えます。回をえらんで「📽 授業で映す」を押すと、音声のボタンが出ます。</div>
+    ${list.map((u, i) => `<div class="wk">第${i + 1}回（${u.month}月${u.week ? '・' + esc(weekText(u.week)) : ''}）</div>` + unitCard(u)).join('')}` : ''}
     ${months.length ? '' : '<div class="card">この学年・教科の単元はありません。</div>'}
-    ${cur ? `<div class="mhead">${S.grade}・${cur.m}月の指導内容${cur.m === now ? '<span class="small">（今月）</span>' : ''}</div>
+    ${cur && !lisTab ? `<div class="mhead">${S.grade}・${cur.m}月の指導内容${cur.m === now ? '<span class="small">（今月）</span>' : ''}</div>
     <div class="small">週1回の授業の予定です。単元をえらぶと、授業プリントを作れます（宿題は宿題アプリで出します）。「問題なし」の単元は、「問題」シートに問題を足すと使えます。</div>
     ${cur.subs.map(s => subjBlock(cur, s)).join('')}` : ''}`);
   document.querySelectorAll('#gc [data-g]').forEach(b => b.onclick = () => { S.grade = b.dataset.g; store('hk_grade', S.grade); showMake(); });
@@ -661,7 +669,7 @@ async function showUnit() {
   document.getElementById('main').innerHTML = `
     <div class="row noprint"><button id="back">‹ 戻る</button>
       <span class="chips" id="lvf" style="margin:0 0 0 auto">${['全部', '基本', '標準', '挑戦'].map(l => `<button data-l="${l}">${l === '全部' ? '全部' : l + 'だけ'}</button>`).join('')}</span></div>
-    <div class="card"><div class="small">${esc(S.grade)}・${u.month}月${u.week ? '・第' + esc(u.week) + '週' : ''}・${esc(u.subject)}</div><h2 style="margin:2px 0">${esc(u.unit)}</h2>
+    <div class="card"><div class="small">${esc(S.grade)}・${u.month}月${u.week ? '・' + esc(weekText(u.week)) : ''}・${esc(u.subject)}</div><h2 style="margin:2px 0">${esc(u.unit)}</h2>
       ${u.detail ? `<div class="small">${esc(u.detail)}</div>` : ''}
       ${u.point ? `<div class="small">入試ポイント：${esc(u.point)}</div>` : ''}
       ${u.script ? `<div class="small"><a href="${esc(u.script)}" target="_blank" rel="noopener">講師用台本をひらく</a></div>` : ''}
@@ -1066,7 +1074,7 @@ function prepPaper() {
   $app.innerHTML = `<div class="toolbar"><div class="wrap"><button id="back">‹ 戻る</button>
     <button class="pri" id="pr" style="margin-left:auto">🖨 印刷する</button></div></div>
     <div class="wrap"><div class="paper">${head(d, '講師用台本・塾内のみ')}
-      <div class="small">${esc(d.print.grade)}・${d.month}月${d.week ? '・第' + esc(d.week) + '週' : ''}・${esc(d.subject)}　ねらい：${fmt((d.plan || {}).point || d.detail || '')}</div>
+      <div class="small">${esc(d.print.grade)}・${d.month}月${d.week ? '・' + esc(weekText(d.week)) : ''}・${esc(d.subject)}　ねらい：${fmt((d.plan || {}).point || d.detail || '')}</div>
       ${d.questions.length ? `<h3 style="font-size:15px;margin:14px 0 4px">授業の問題（${d.questions.length}問・${d.total}点）</h3>` + P.list.filter(x => x.kind === '授業').map(block).join('') : ''}
       ${d.homework.length ? `<h3 style="font-size:15px;margin:14px 0 4px">宿題の問題（${d.homework.length}問）</h3>` + P.list.filter(x => x.kind === '宿題').map(block).join('') : ''}
     </div></div>`;
