@@ -100,6 +100,22 @@
   .pq .body { flex-wrap: wrap; }
   .pq .fig.wide { flex: 0 0 100%; }
   .pq .fig.wide svg { width: 400px; margin: 4px auto 0; }
+  /* 本番型の模試（大問ごと） */
+  .ansg { display: none; } .showans .ansg { display: inline; }
+  .bq { margin-bottom: 14px; }
+  .bq-h { background: #f3f4f6; border-left: 4px solid var(--ink); padding: 6px 10px; break-inside: avoid; break-after: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .bq-h .no { font-weight: bold; font-size: 16px; } .bq-h .pts { font-size: 12px; color: var(--sub); }
+  .bq-h .body { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; } .bq-h .tx { flex: 1 1 260px; }
+  .bq-h .fig { flex: 0 0 230px; } .bq-h .fig svg { width: 230px; max-height: 172px; margin: 0 auto; }
+  .bq-h .fig.wide { flex: 0 0 100%; } .bq-h .fig.wide svg { width: 440px; }
+  .bq-h .fig { background: #fff; border-radius: 6px; padding: 6px 0; }
+  .bq-g .pq .fig:not(.wide) { flex-basis: 220px; } .bq-g .pq .fig:not(.wide) svg { width: 220px; }
+  .bq-h.long { background: #fff; border: 1px solid #9ca3af; border-left: 4px solid var(--ink); line-height: 1.68; break-after: auto; } .bq-h.long .tx { flex-basis: 100%; }
+  .bq-h.nm .fig { flex-basis: 280px; } .bq-h.nm .fig svg { width: 280px; max-height: 250px; } .bq-h.nm .fig.wide, .bq-h.long .fig { flex-basis: 100%; } .bq-h.nm .fig.wide svg, .bq-h.long .fig svg { width: 460px; }
+  u { text-underline-offset: 3px; } u .ul { font-size: .72em; margin-right: 2px; vertical-align: .25em; } sub.kt { font-size: .85em; font-weight: bold; vertical-align: -.35em; line-height: 0; margin: 0 1px; }
+  .genko { display: grid; grid-template-columns: repeat(20, 1fr); max-width: 620px; margin: 8px auto 2px; border: 1.5px solid var(--ink); border-width: 1.5px 0 0 1.5px; } .genko i { aspect-ratio: 1; border: 1px solid #9ca3af; border-width: 0 1px 1px 0; }
+  .bq-k { break-inside: avoid; } .pq.bare { border: 0; padding: 0; }
+  .bq-g { display: flex; flex-wrap: wrap; column-gap: 24px; } .bq-g > .pq { flex: 0 0 100%; min-width: 0; } .bq-g > .pq.half { flex: 1 1 calc(50% - 12px); max-width: calc(50% - 12px); }
   .chs { margin: 6px 0 0 6px; }
   .chs > div { margin: 2px 0; }
   .chs .frac { margin-top: 5px; margin-bottom: 5px; }  /* 分数の選択肢が上下でつまらないように */
@@ -403,6 +419,7 @@ const FRAC_RE = new RegExp('(?<![a-zA-Z\\d.])(?:(\\d+)と)?' + FR + '\\/' + FR +
 function fracHtml(n, d) { return '<span class="frac"><span class="fn">' + n + '</span><span class="fl"></span><span class="fd">' + d + '</span></span>'; }
 function fmt(s) {
   return esc(s).replace(FRAC_RE, (m, whole, n, d) => whole ? '<span class="mixed"><span class="whole">' + whole + '</span>' + fracHtml(n, d) + '</span>' : fracHtml(n, d))
+    .replace(/〚([ａ-ｚ①-⑨]|[ア-オ](?![ァ-ヶー]))/g, '<u><b class="ul">$1</b>').replace(/〚/g, '<u>').replace(/〛/g, '</u>').replace(/₍([^₎]*)₎/g, '<sub class="kt">$1</sub>')
     .replace(/\n/g, '<br>');
 }
 function fig(f) {
@@ -2751,7 +2768,7 @@ function lisHtml(q) {
     + (PJ.show && PJ.scr ? `<div class="pj-scr">${ls.map((x, i) => `<button class="ln" data-ln="${i}" title="押すと、この文だけ流れます">${x.who && (!i || ls[i - 1].who !== x.who) ? '<b>' + nm[x.who] + '</b>' : ''}${esc(x.t)}</button>`).join('')}</div>` : '');
 }
 function lisShow() {
-  const st = document.querySelector('#proj .pj-lis .st'); if (st) { st.textContent = LIS.msg; st.className = 'st' + (LIS.ng ? ' ng' : ''); }
+  const st = document.querySelector('#proj .pj-lis .st, #lisb .st'); if (st) { st.textContent = LIS.msg; st.className = 'st' + (LIS.ng ? ' ng' : ''); }
   document.querySelectorAll('#proj .pj-scr .ln').forEach(b => b.classList.toggle('on', LIS.on && Number(b.dataset.ln) === LIS.line));
 }
 function lisBind(q) {
@@ -2931,10 +2948,11 @@ function showPrint() {
   $app.innerHTML = `<div class="toolbar"><div class="wrap"><button id="back">‹ 戻る</button>
     ${m('student', '生徒用プリント')}${m('answer', '解答・解説')}${m('teacher', '講師用（採点のめやす）')}
     <button class="pri" id="pr" style="margin-left:auto">🖨 印刷する</button></div></div>
-    <div class="wrap">${prnBar(d)}${S.mode !== 'student' && d.questions.concat(d.more || []).some(jaHas) ? `<div class="prn-opt noprint"><b>選択肢の問題</b>${jaBtn('prja')}<span class="small">押すと、答えの和訳を出す・出さないが変わります</span></div>` : ''}<div class="paper${prnOn('tight') && prnUse(d) ? ' tight' : ''}">${S.mode === 'student' ? paperStudent(d) : S.mode === 'answer' ? paperAnswer(d) : paperTeacher(d)}</div></div>`;
+    <div class="wrap">${prnBar(d)}${lisBar(d)}${S.mode !== 'student' && d.questions.concat(d.more || []).some(jaHas) ? `<div class="prn-opt noprint"><b>選択肢の問題</b>${jaBtn('prja')}<span class="small">押すと、答えの和訳を出す・出さないが変わります</span></div>` : ''}<div class="paper${prnOn('tight') && prnUse(d) ? ' tight' : ''}">${S.mode === 'student' ? paperStudent(d) : S.mode === 'answer' ? paperAnswer(d) : paperTeacher(d)}</div></div>`;
   document.getElementById('back').onclick = goBack;
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.mode = b.dataset.m; showPrint(); window.scrollTo(0, 0); });
   document.getElementById('pr').onclick = doPrint;
+  lisBarBind(d);
   const jb = document.getElementById('prja'); if (jb) jb.onclick = () => { const y = window.scrollY; jaFlip(); showPrint(); window.scrollTo(0, y); };
   document.querySelectorAll('[data-prn]').forEach(b => b.onchange = () => { PRN[b.dataset.prn] = b.checked; store('hk_prn', JSON.stringify(PRN)); showPrint(); });
 }
@@ -2964,13 +2982,52 @@ function sharedTexts(qs) {
     lead = l; from = i; return t;
   });
 }
+// 本番型の模試：問題文が「【1】大問の文 → 空行 → 問1　…」の形のとき、大問ごとにまとめ、問番号も本番と同じにする（ほかのプリントは今までどおり）
+function bigOf(q) {
+  const m = String(q.text || '').match(/^【(\d+)】([\s\S]*?)\n\n(?:(問\d+(?:\(\d+\)|[①-⑨ａ-ｚ])?|\(\d+\)|[①-⑨])　)?([\s\S]*)$/);
+  return m ? { g: m[1], lead: m[2], no: m[3] || '', text: m[4] } : null;
+}
+function noLabel(q, i) { const b = bigOf(q); return b ? '【' + b.g + '】' + b.no : circ(i + 1); }
+/** 解答用の図（作図の問題だけ：図の中の class="ansg" を出す） */
+function ansFig(q) { return /class="ansg"/.test(q.figure || '') ? '<div class="showans">' + fig(q.figure) + '</div>' : ''; }
+function bigPaper(d) {
+  const gs = [];
+  d.questions.forEach(q => { const b = bigOf(q), g = gs[gs.length - 1]; if (g && g.g === b.g) g.qs.push({ q: q, b: b }); else gs.push({ g: b.g, lead: b.lead, qs: [{ q: q, b: b }] }); });
+  const nm = !/数学/.test(d.print.unit);   // 数学のほかの教科：図を大きめにし、となりに並ぶ問題がないときは、横いっぱいに使う
+  return gs.map(g => {
+    const f0 = g.qs[0].q.figure, top = f0 && (g.qs.length === 1 || g.qs[1].q.figure === f0) ? f0 : '';   // 大問で共通の図は、大問の文といっしょに1回だけ出す
+    const one = g.qs.length === 1, pt = g.qs.reduce((s, x) => s + x.q.points, 0), same = g.qs.length > 1 && g.qs.every(x => x.q.points === g.qs[0].q.points);
+    const long = g.lead.length > 300;   // 長い文章の大問（英語・国語など）：白地のわくにして、ページをまたげるようにする
+    const item = x => {
+      const f = x.q.figure === top || (g.qs.indexOf(x) > 0 && g.qs[g.qs.indexOf(x) - 1].q.figure === x.q.figure) ? '' : x.q.figure, draw = /作図しなさい/.test(x.b.text);   // 作図は図の上にかくので、罫線は出さない
+      const hf = y => y && y.q.type === 'number' && y.b.text.length < 70 && (!y.q.figure || y.q.figure === top);
+      const k = g.qs.indexOf(x), half = !f && x.q.type === 'number' && x.b.text.length < 70 && (!nm || hf(g.qs[k - 1]) || hf(g.qs[k + 1]));
+      return studentQ(x.q, 0, x.b.text, !same, { no: x.b.no, fig: f, draw: draw, cls: half ? ' half' : '' });
+    };
+    const h = '<div class="bq-h' + (long ? ' long' : '') + (nm ? ' nm' : '') + '"><div class="body"><div class="tx"><span class="no">【' + g.g + '】</span>' + fmt(g.lead + (one ? '\n' + g.qs[0].b.text : '')) + '<span class="pts">（' + (same ? '各' + g.qs[0].q.points + '点・' : '') + '計' + pt + '点）</span></div>' + fig(top) + '</div></div>';
+    if (one) return '<div class="bq bq-k">' + h + '<div class="bq-g">' + studentQ(g.qs[0].q, 0, '', false, { no: '', fig: '', draw: /作図しなさい/.test(g.qs[0].b.text), cls: ' bare' }) + '</div></div>';
+    const head1 = !!top && !long, n1 = head1 ? (g.qs[1].q.type === 'number' && g.qs[0].b.text.length < 70 ? 2 : 1) : 0;   // 図のある大問は、文と図と最初の問題をはなさない
+    return '<div class="bq">' + (head1 ? '<div class="bq-k">' + h + '<div class="bq-g">' + g.qs.slice(0, n1).map(item).join('') + '</div></div>' : h) +
+      '<div class="bq-g">' + g.qs.slice(n1).map(item).join('') + '</div></div>';
+  }).join('');
+}
+/** 本番型の模試の聞き取り：プリントの画面の上に出す放送のボタン（印刷には出ない。本番と同じ1回だけ） */
+function lisBar(d) {
+  if (!d.questions.every(bigOf)) return '';
+  const b = d.questions.map((q, i) => lisOf(q) ? '<button data-lb="' + i + '">' + noLabel(q, i).replace(/^【3】.*$/, '【3】') + '</button>' : '').join('');
+  return b ? '<div class="prn-opt noprint" id="lisb"><b>🔊 放送（1回だけ流れます）</b>' + b + '<button data-lb="x">⏹ 止める</button><span class="st small"></span></div>' : '';
+}
+function lisBarBind(d) {
+  document.querySelectorAll('#lisb [data-lb]').forEach(b => b.onclick = () => b.dataset.lb === 'x' ? lisStop() : lisPlay(d.questions[Number(b.dataset.lb)], 1, LIS_N));
+}
 function paperStudent(d) {
+  if (d.questions.length && d.questions.every(bigOf)) return head(d, d.print.kind, `<div>日付 <span></span></div><div>名前 <span></span></div><div>得点 <span style="min-width:70px"></span>／${d.total}点</div>`) + bigPaper(d);
   const texts = sharedTexts(d.questions);
   return head(d, d.print.kind === '授業' ? '' : d.print.kind, `<div>日付 <span></span></div><div>名前 <span></span></div><div>得点 <span style="min-width:70px"></span>／${d.total}点</div>`) +
     '<div class="qs">' + d.questions.map((q, i) => studentQ(q, i, texts[i], true)).join('') + morePaper(d, false) + '</div>' + ruiPaper(d, false);
 }
 /** 生徒用プリントの1問（pts：配点を出すか） */
-function studentQ(q, i, text, pts) {
+function studentQ(q, i, text, pts, big) {
       let ans = '';
       if (q.type === 'choice') ans = `<div class="chs">${q.choices.map(c => `<div>${KANA[c.letter]}　${fmt(c.text)}</div>`).join('')}</div><div class="ansline">答え（<span class="box" style="min-width:60px"></span>）</div>`;
       else if (q.type === 'number') {
@@ -2978,11 +3035,11 @@ function studentQ(q, i, text, pts) {
         // 答えが式（「y＝1/2 x＋3」など、文字や＝をふくむ）のときは、ふつうのわく
         const fr = /\d\/\d/.test(q.answer) && !/[時行番目分秒]/.test(q.answer.replace(/\d\/\d+/g, '')) && !/[a-zａ-ｚ＝]/i.test(q.answer);
         const fbox = '<span class="fbox"><span class="n"></span><span class="fbar"></span><span class="d"></span></span>';
-        ans = fr ? `<div class="ansline">答え ${/と/.test(q.answer) ? '<span class="wbox1"></span>' : ''}${fbox}${esc(q.unitLabel)}</div>`
-          : `<div class="ansline">答え<span class="box"></span>${esc(q.unitLabel)}</div>`;
+        ans = fr && !big ? `<div class="ansline">答え ${/と/.test(q.answer) ? '<span class="wbox1"></span>' : ''}${fbox}${esc(q.unitLabel)}</div>`
+          : `<div class="ansline">答え<span class="box"${big && !/[＝²√]/.test(q.answer) && q.answer.length > 13 ? ' style="min-width:340px"' : ''}></span>${esc(q.unitLabel)}</div>`;
       }
-      else ans = `<div class="wbox">${'<div></div>'.repeat(Math.max(2, q.lines || 5))}</div>`;
-      return `<div class="pq${longQ({ text: text }) ? ' wide' : ''}"><div class="body"><div class="tx"><span class="no">${circ(i + 1)}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''} ${fmt(text)}</div>${fig(q.figure)}</div>${ans}</div>`;
+      else ans = big && big.draw ? '' : big && /字以内で書くこと/.test(text) ? `<div class="genko">${'<i></i>'.repeat(20 * (q.lines || 9))}</div><div class="small" style="text-align:right">（20字×${q.lines || 9}行）</div>` : `<div class="wbox">${'<div></div>'.repeat(Math.max(2, q.lines || 5))}</div>`;
+      return `<div class="pq${longQ({ text: text }) ? ' wide' : ''}${big ? big.cls : ''}"><div class="body"><div class="tx"><span class="no">${big ? big.no : circ(i + 1)}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''} ${fmt(text)}</div>${fig(big ? big.fig : q.figure)}</div>${ans}</div>`;
 }
 /** もっと練習（用途「練習」の問題）：授業の問題のあとに、続きの番号で出す。点数には入れない。key：解答 */
 function morePaper(d, key) {
@@ -3032,8 +3089,8 @@ function paperAnswer(d) {
 /** 解答の1問（pts：配点を出すか） */
 function answerQ(q, i, pts) {
     const why = q.type === 'choice' ? q.choices.filter(c => c.letter !== q.answer && q.reasons[c.letter]).map(c => `${KANA[c.letter]}を選んだ人：${esc(q.reasons[c.letter])}`).join('　／　') : '';
-    return `<div class="pq"><div><span class="no">${circ(i + 1)}</span>答え <span class="key">${fmt(keyText(q))}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''}</div>
-      <div class="exp">${expHtml(q)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
+    return `<div class="pq"><div><span class="no">${noLabel(q, i)}</span>答え <span class="key">${fmt(keyText(q))}</span>${pts ? '<span class="pts">（' + q.points + '点）</span>' : ''}</div>
+      <div class="exp">${expHtml(q)}${ansFig(q)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
 }
 /**
  * 台本は2段がまえ。1枚目「授業カード」（一言・準備・授業の流れ・紙に書いて見せること・つまずいたら）だけで授業ができるようにし、
@@ -3073,12 +3130,12 @@ function paperTeacher(d) {
     (d.point ? `<div class="rub"><b>入試ポイント</b>　${esc(d.point)}</div>` : '') +
     (d.script ? `<div class="small noprint" style="margin:6px 0"><a href="${esc(d.script)}" target="_blank" rel="noopener">講師用台本をひらく</a></div><div class="small" style="margin:6px 0">台本：${esc(d.script)}</div>` : '') +
     stepPlanHtml(d) + planHtml(d.plan) +
-    `<h3 class="${d.plan ? 'newpage' : ''}" style="font-size:15px;margin:14px 0 4px">答えと採点のめやす</h3>` +
+    `<h3 class="${d.plan ? 'newpage' : ''}" style="font-size:15px;margin:14px 0 4px">答えと採点のめやす${d.questions.every(bigOf) ? '（合計' + d.total + '点）' : ''}</h3>` +
     `<table class="tt"><tr><th>番号</th><th>小単元・レベル</th><th>答え</th><th>採点のめやす／まちがいやすい点</th></tr>
-    ${d.questions.map((q, i) => `<tr><td>${circ(i + 1)}<br><span class="small">${q.points}点</span></td><td>${esc(q.sub)}<br><span class="lv ${esc(q.level)}">${esc(q.level)}</span></td>
-      <td>${q.type === 'write' ? expHtml(q) : '<b>' + fmt(keyText(q)) + '</b>' + jaHtml(expOf(q))}</td>
+    ${d.questions.map((q, i) => `<tr><td>${noLabel(q, i)}<br><span class="small">${q.points}点</span></td><td>${esc(q.sub)}<br><span class="lv ${esc(q.level)}">${esc(q.level)}</span></td>
+      <td>${q.type === 'write' ? expHtml(q) + ansFig(q) : '<b>' + fmt(keyText(q)) + '</b>' + jaHtml(expOf(q))}</td>
       <td>${q.rubric ? fmt(q.rubric) : ''}${q.rubric && q.caution ? '<br>' : ''}${q.caution ? '⚠ ' + fmt(q.caution) : ''}${!q.rubric && !q.caution ? '<span class="small">○か×（部分点なし）</span>' : ''}</td></tr>`).join('')}
-    </table><div class="small" style="margin-top:8px">合計 ${d.total}点</div>`;
+    </table>${d.questions.every(bigOf) ? '' : '<div class="small" style="margin-top:8px">合計 ' + d.total + '点</div>'}`;
 }
 
 
