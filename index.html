@@ -335,6 +335,12 @@
   #proj .pj-hbox { margin-top: .6em; background: #fefce8; border: 3px solid #facc15; border-radius: 14px; padding: .35em .6em; }
   #proj .pj-hbox div { margin-top: .15em; }
   #proj .pj-hbox b { color: #a16207; margin-right: .3em; }
+  #proj .pj-ans.st { border-top-color: #2563eb; }
+  #proj .pj-ans.st .lb { background: #2563eb; }
+  #proj .pj-ans.st li.now { background: #dbeafe; border-radius: 8px; box-shadow: 0 0 0 .2em #dbeafe; }
+  #proj .pj-ans.st .q { display: inline-block; min-width: 2.4em; text-align: center; border: 3px solid #dc2626; border-radius: 6px; color: #dc2626; font-weight: bold; line-height: 1.3; background: #fff; }
+  @media (min-width: 701px) { #proj .pj-foot button { white-space: nowrap; flex: none; } #proj .pj-foot:has(#pjst):has(#pjrd) button { padding-left: 10px; padding-right: 10px; font-size: 15px; } #proj .pj-foot:has(#pjst) .pj-hint, #proj .pj-foot:has(#pjrd) .pj-hint { display: none; } }
+  #proj .pj-foot .pj-sb { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: bold; }
   #proj .pj-foot .pj-hb { background: #facc15; border-color: #eab308; color: #422006; font-weight: bold; }
   #proj .pj-big { margin: auto; text-align: center; }
   #proj .pj-big h1 { font-size: 2.2em; margin: 0 0 .3em; color: #0C447C; }
@@ -2740,7 +2746,7 @@ function projSlideHtml(s) {
       <div class="spt">${st.pt.map(l => `<div>✔ ${fmt(l)}</div>`).join('')}</div>
       <div class="sex"><span class="lb">例題</span>${fmt(st.ex)}</div>
       <div class="pj-abox"><span class="lb">答え</span><span class="bx${show ? ' on' : ''}">${show ? fmt(st.a) : ''}</span></div>
-      ${show ? `<div class="pj-ans"><ol>${st.how.map(x => `<li>${fmt(x)}</li>`).join('')}</ol></div>` : ''}</div>`;
+      ${show ? `<div class="pj-ans"><ol>${st.how.map(x => `<li>${fmt(x)}</li>`).join('')}</ol></div>` : projStepHtml(s)}</div>`;
   }
   if (s.k === 'sp') {
     // ステップの練習：はじめは5問。「＋5問」で10問。答えは1問ずつ赤で出し、よくあるミスも出す
@@ -2768,7 +2774,7 @@ function projSlideHtml(s) {
     chs = `<div class="pj-chs${long ? ' long' : ''}">${q.choices.map(c => `<div class="pj-ch${show && c.letter === q.answer ? ' ok' : ''}"><b>${KANA[c.letter]}</b>${fmt(c.text)}</div>`).join('')}</div>`;
   }
   const hs = projHints(q);
-  const hbox = !show && PJ.hint ? '<div class="pj-hbox">' + hs.slice(0, PJ.hint).map((h, i) => '<div><b>💡 ヒント' + (hs.length > 1 ? circ(i + 1) : '') + '</b>' + fmt(h) + '</div>').join('') + '</div>' : '';
+  const hbox = PJ.hint ? '<div class="pj-hbox">' + hs.slice(0, PJ.hint).map((h, i) => '<div><b>💡 ヒント' + (hs.length > 1 ? circ(i + 1) : '') + '</b>' + fmt(h) + '</div>').join('') + '</div>' : '';
   // 答えのらん：ふだんは空の□。「答えを見せる」で、同じ場所に赤字の答えが出る
   const e = expOf(q);
   const key = q.type === 'write' ? (e.model || (e.steps.length === 1 ? e.steps[0] : '')) : xb && q.type === 'choice' && q.choices.some(c => String(c.text).length > 14) ? KANA[q.answer] : keyText(q);   // 模試の長い選択肢は、赤いわくで分かるので記号だけ
@@ -2779,6 +2785,7 @@ function projSlideHtml(s) {
     const exp = (q.easy || []).length ? '<div class="ez"><span class="lb">やさしい解説</span><ul>' + q.easy.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ul></div>' : steps.length ? (steps.length > 1 ? '<ol>' + steps.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ol>' : '<div>' + fmt(steps[0]) + '</div>') : '';
     if (exp && !PJ.scr) ans = `<div class="pj-ans">${exp}</div>`;   // 英文を見せている間は、字を大きくするため解説をかくす
   }
+  if (!show) ans = projStepHtml(s);
   if (xb) return `${lead ? `<div class="pj-lead${lead.length > 250 || (xt && lead.length > 190) ? ' wide' : ''}"><span class="g">【${xb.g}】</span>${lead.length > 500 && xt ? fig(xt) + fmt(lead) : fmt(lead) + fig(xt)}</div>` : ''}<div class="pj-main"><div><span class="pj-qno">${noLabel(q, s.no - 1)}</span><span class="pj-lv">${esc(q.level)}</span><span class="pj-lv">${q.points}点</span></div>
     ${lead ? '' : `<div class="pj-lead0">${fmt(xb.lead)}</div>`}<div>${fmt(body)}</div>${lisHtml(q)}${q.figure === xt ? '' : show && ansFig(q) ? ansFig(q) : fig(q.figure)}${chs}${abox}${show ? (e.ja.length > 150 ? '<div class="small" style="font-size:.8em">本文の和訳は「📖 本文を大きく」で出ます</div>' : jaHtml(e)) : ''}${hbox}${ans}</div>${show && PJ.read && exJa(q) ? `<div class="pj-jal">${fmt(exJa(q).replace(/／/g, '\n'))}</div>` : ''}`;
   return `${lead ? `<div class="pj-lead">${fmt(lead)}</div>` : ''}<div class="pj-main"><div><span class="pj-qno">${circ(s.no)}</span><span class="pj-lv">${esc(q.level)}</span>${s.more ? '<span class="pj-lv more">★ もっと練習</span>' : ''}</div>
@@ -2879,9 +2886,10 @@ function projRender() {
       <button id="pjts" title="スタート／ストップ（T キー）">${PJ.tm.run ? '⏸' : '▶'}</button><button id="pjtm" title="30秒へらす">−30秒</button><button id="pjtp" title="30秒ふやす">＋30秒</button><button id="pjtr" title="はじめの時間にもどす">↺</button></span>` : '';
   $app.innerHTML = `<div id="proj"><div class="pj-head"><span class="pj-u">${esc(d.print.unit)}</span><span class="pj-no">${isS ? 'ステップ' + circ(s.i + 1) + '　解説' : isP ? 'ステップ' + circ(s.i + 1) + '　練習' : s.k === 'mix' ? 'まとめの問題' : isR ? circ(s.no) + ' の類題' : isQ ? (PJ.ex && bigOf(s.q) ? noLabel(s.q, s.no - 1) + '　' : '問題 ') + s.no + ' ／ ' + nq : s.k === 'xl' ? '問題の一覧' : s.k === 'title' ? 'はじめに' : s.k === 'board' ? '板書' : 'まとめ'}</span>${tm}</div>
     <div class="pj-body${PJ.ex ? ' ex' : ''}${PJ.read ? ' read' + (isQ && PJ.show && exJa(s.q) ? ' hasja' : '') : ''}">${projSlideHtml(s)}</div>
-    <div class="pj-foot"><button id="pjx">✕ 終わる</button><button id="pjfs">⛶ 全画面</button>${PJ.ex && isQ ? '<button id="pjxl" title="問題の一覧にもどる（M キー）">☰ 一覧</button>' : ''}${PJ.ex && isQ && bigOf(s.q) && bigOf(s.q).lead.length > 250 ? '<button id="pjrd" title="本文だけを大きく出す（B キー）">' + (PJ.read ? '📖 問題にもどる' : '📖 本文を大きく') + '</button>' : ''}<span class="pj-hint">← → で前後　H でヒント　スペースで答え${isQ && lisOf(s.q) ? '　L で音声' : ''}</span><span class="sp"></span>
+    <div class="pj-foot"><button id="pjx">✕ 終わる</button><button id="pjfs">⛶ 全画面</button>${PJ.ex && isQ ? '<button id="pjxl" title="問題の一覧にもどる（M キー）">☰ 一覧</button>' : ''}${PJ.ex && isQ && bigOf(s.q) && bigOf(s.q).lead.length > 250 ? '<button id="pjrd" title="本文だけを大きく出す（B キー）">' + (PJ.read ? '📖 問題にもどる' : '📖 本文を大きく') + '</button>' : ''}<span class="pj-hint">← → で前後　H でヒント　K で考え方　スペースで答え${isQ && lisOf(s.q) ? '　L で音声' : ''}</span><span class="sp"></span>
       <button id="pjp"${PJ.cur ? '' : ' disabled'}>‹ 前</button>
-      ${isQ && !PJ.show && projHints(s.q).length ? `<button id="pjh" class="pj-hb">${projHintLabel(s.q)}</button>` : ''}
+      ${isQ && projHints(s.q).length ? `<button id="pjh" class="pj-hb">${projHintLabel(s.q)}</button>` : ''}
+      ${isQ || isS ? projStepBtn(s) : ''}
       ${isQ && jaHas(s.q) ? jaBtn('pjja') : ''}
       ${isQ || isS ? `<button id="pja" class="pj-show${PJ.show ? ' on' : ''}">${PJ.show ? '答えをかくす' : '答えを見せる'}</button>` : ''}
       ${isP && s.n < s.items.length ? `<button id="pjm" class="pj-hb" title="早く終わった人・もっと練習したいとき">＋${s.items.length - s.n}問</button>` : ''}
@@ -2898,6 +2906,7 @@ function projRender() {
   document.getElementById('pjp').onclick = () => projGo(-1);
   document.getElementById('pjn').onclick = () => projGo(1);
   const hb = document.getElementById('pjh'); if (hb) hb.onclick = projHintStep;
+  const sb = document.getElementById('pjst'); if (sb) sb.onclick = projStepNext;
   const a = document.getElementById('pja'); if (a) a.onclick = projAnsStep;
   const jb = document.getElementById('pjja'); if (jb) jb.onclick = () => { jaFlip(); projRender(); };
   if (isQ) lisBind(s.q);
@@ -2926,7 +2935,7 @@ function projTimeFor(s) {
 /** 答え：ふつうの問題は出す／かくす。類題は押すたびに1問ずつ出し、全部出たら次の1回でかくす */
 function projAnsStep() {
   const s = PJ.slides[PJ.cur];
-  if (s.k === 'q' || s.k === 'st') PJ.show = !PJ.show;
+  if (s.k === 'q' || s.k === 'st') { PJ.show = !PJ.show; PJ.hint = 0; PJ.stp = 0; }
   else if (s.k === 'sp') PJ.show = (PJ.show || 0) >= s.n ? 0 : (PJ.show || 0) + 1;
   else if (s.k === 'rui') PJ.show = (PJ.show || 0) >= s.items.length ? 0 : (PJ.show || 0) + 1;
   else return;
@@ -2958,19 +2967,52 @@ setInterval(() => {
 function projGo(n) {
   const c = PJ.cur + n;
   if (c < 0 || c >= PJ.slides.length) return;
-  lisStop(); PJ.cur = c; PJ.show = false; PJ.hint = 0; PJ.scr = false; PJ.read = false; projRender();
+  lisStop(); PJ.cur = c; PJ.show = false; PJ.hint = 0; PJ.stp = 0; PJ.scr = false; PJ.read = false; projRender();
+}
+/** 解説を1つずつ：答えを見せる前に、解説を1行ずつ出す（PJ.stp＝出した数）。とちゅうに答えの言葉が出てくるときは「？」のらんにして、答えを見せるまで伏せる */
+function projSteps(s) {
+  if (s.k === 'st') return s.st.how;
+  if (s.k !== 'q') return [];
+  const q = s.q, e = expOf(q);
+  if ((q.easy || []).length) return q.easy;
+  return q.type === 'write' && !e.model && e.steps.length === 1 ? [] : e.steps;
+}
+function projStepHide(s, t) {
+  const k = String(s.k === 'st' ? s.st.a : s.q.type === 'choice' || s.q.type === 'write' ? '' : keyText(s.q)).trim();
+  if (k.length < 2 || String(s.k === 'st' ? s.st.ex : s.q.text).includes(k)) return fmt(t);
+  const num = c => /[0-9.A-Za-z]/.test(c || ''), out = [];
+  let i = 0, j;
+  while ((j = t.indexOf(k, i)) >= 0) {
+    const cut = (num(k[0]) && num(t[j - 1])) || (num(k[k.length - 1]) && num(t[j + k.length]));   // 数や英単語のとちゅうは伏せない
+    out.push(fmt(t.slice(i, cut ? j + k.length : j)) + (cut ? '' : '<span class="q">？</span>')); i = j + k.length;
+  }
+  return out.join('') + fmt(t.slice(i));
+}
+function projStepHtml(s) {
+  const n = PJ.stp || 0; if (!n || PJ.scr) return '';
+  return '<div class="pj-ans st"><span class="lb">考え方</span><ol>' + projSteps(s).slice(0, n).map((x, i) => '<li' + (i === n - 1 ? ' class="now"' : '') + '>' + projStepHide(s, x) + '</li>').join('') + '</ol></div>';
+}
+function projStepBtn(s) {
+  const n = projSteps(s).length, k = PJ.stp || 0;
+  return PJ.show || !n || k >= n ? '' : '<button id="pjst" class="pj-sb" title="解説を1つずつ出す（K キー）">考え方（' + (k + 1) + '／' + n + '）</button>';
+}
+function projStepNext() {
+  const s = PJ.slides[PJ.cur]; if (PJ.show || !/^(q|st)$/.test(s.k) || (PJ.stp || 0) >= projSteps(s).length) return;
+  PJ.stp = (PJ.stp || 0) + 1; PJ.hint = 0; projRender();   // ヒントはいったん閉じる（もう一度押せば出る）
 }
 /** ヒント：問題の「ヒント」の列（なければ講師が最初に聞くこと）。ボタンを押すたびに1つずつ出し、全部出たら次の1回でかくす */
 function projHints(q) { return (q.hint || []).length ? q.hint : q.ask ? [q.ask] : []; }
 function projHintLabel(q) {
   const n = projHints(q).length, k = PJ.hint || 0;
   if (k >= n) return 'ヒントをかくす';
+  if (PJ.show) return '💡 ヒント';
   return '💡 ヒント' + (n > 1 ? (k ? 'をもう1つ' : '') + '（' + (k + 1) + '／' + n + '）' : '');
 }
 function projHintStep() {
-  const s = PJ.slides[PJ.cur]; if (s.k !== 'q' || PJ.show) return;
+  const s = PJ.slides[PJ.cur]; if (s.k !== 'q') return;
   const n = projHints(s.q).length; if (!n) return;
-  PJ.hint = (PJ.hint || 0) >= n ? 0 : (PJ.hint || 0) + 1; projRender();
+  PJ.hint = (PJ.hint || 0) >= n ? 0 : PJ.show ? n : (PJ.hint || 0) + 1;   // 答えのあとは、まとめて出す
+  projRender();
 }
 /** 字の大きさ：大きい字から始めて、はみ出さなくなるまで小さくする */
 function projFit() {
@@ -2999,7 +3041,7 @@ function projFit() {
   // それでも入りきらないときは、下が切れて読めなくならないように、スクロールできるようにする。答え・ヒントを出したときは、そこまで動かす
   const box = phone ? body : main, over = box.scrollHeight - box.clientHeight;
   if (!phone && over > 2) main.style.overflowY = 'auto';
-  const to = over > 2 && PJ && (PJ.show ? main.querySelector('.ri.cur, .pj-abox') : PJ.hint ? main.querySelector('.pj-hbox') : null);
+  const to = over > 2 && PJ && (PJ.hint ? main.querySelector('.pj-hbox') : PJ.show ? main.querySelector('.ri.cur, .pj-abox') : PJ.stp ? main.querySelector('.pj-ans') : null);
   if (to) box.scrollTop = to.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12;
 }
 document.addEventListener('keydown', e => {
@@ -3007,6 +3049,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === 'Enter') { e.preventDefault(); projGo(1); }
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || e.key === 'Backspace') { e.preventDefault(); projGo(-1); }
   else if (e.key === 'h' || e.key === 'H') { e.preventDefault(); projHintStep(); }
+  else if (e.key === 'k' || e.key === 'K') { e.preventDefault(); projStepNext(); }
   else if (PJ.ex && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); exList(); }
   else if (PJ.ex && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); exRead(); }
   else if (e.key === 't' || e.key === 'T') { e.preventDefault(); projTimeToggle(); }
